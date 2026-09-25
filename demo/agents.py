@@ -96,7 +96,7 @@ def _get_position_summary(symbol: str, portfolio_id: str = "default") -> str:
     )
 
 
-@kg.tool
+@kg.tool(domain="portfolio", cost="cheap")
 def get_my_position(symbol: str) -> str:
     """Get the user's current position (shares, cost basis, targets) for a symbol.
 
@@ -105,9 +105,14 @@ def get_my_position(symbol: str) -> str:
     return _get_position_summary(_normalize_symbol(symbol))
 
 
-@kg.tool
+@kg.tool(domain="portfolio", cost="cheap")
 def list_my_positions() -> str:
-    """List all positions in the user's portfolio."""
+    """List all positions in the user's portfolio.
+
+    Use for portfolio-level questions ('我的持仓', 'what do I own',
+    'how is my portfolio doing'). For one stock's holding details
+    (shares, cost basis, stop-loss), use get_my_position instead.
+    """
     portfolio = load_portfolio("default")
     if not portfolio.positions:
         return "Your portfolio is currently empty."
@@ -119,7 +124,7 @@ def list_my_positions() -> str:
     return "\n".join(lines)
 
 
-@kg.tool
+@kg.tool(domain="portfolio", cost="cheap", side_effect=True)
 def record_position(symbol: str, shares: float, cost_basis: float) -> str:
     """Record or update the user's stock position.
 
@@ -151,7 +156,7 @@ def record_position(symbol: str, shares: float, cost_basis: float) -> str:
     return f"Recorded: {shares} shares of {symbol} at cost basis {cost_basis}."
 
 
-@kg.tool
+@kg.tool(domain="portfolio", cost="cheap", side_effect=True)
 def remove_position(symbol: str) -> str:
     """Remove a symbol from the user's portfolio. Use when they sold out.
 
@@ -170,7 +175,7 @@ def remove_position(symbol: str) -> str:
     return f"You did not hold {symbol}."
 
 
-@kg.tool
+@kg.tool(domain="portfolio", cost="cheap", side_effect=True)
 def set_stop_loss(symbol: str, price: float) -> str:
     """Set a stop-loss price for a position.
 
@@ -195,7 +200,7 @@ def set_stop_loss(symbol: str, price: float) -> str:
     return f"Stop loss for {symbol} set at {price}."
 
 
-@kg.tool
+@kg.tool(domain="portfolio", cost="cheap", side_effect=True)
 def set_take_profit(symbol: str, price: float) -> str:
     """Set a take-profit target price for a position.
 

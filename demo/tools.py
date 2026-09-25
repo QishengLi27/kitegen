@@ -412,11 +412,16 @@ def resolve_symbol(query: str) -> str | None:
 import kitegen as kg
 
 
-@kg.tool
+@kg.tool(domain="market_data", cost="cheap")
 def lookup_stock(symbol: str) -> str:
     """Look up current stock data by symbol or company name.
 
     Examples: AAPL, 0700.HK, 600519.SS, Tencent, Moutai (Kweichow Moutai).
+
+    Returns price, day range, and volume only — no fundamentals (use
+    get_fundamentals), no technical indicators (use get_technical_summary
+    or compute_signal). This is the fast first stop to confirm a symbol
+    resolves and get its current quote.
     """
     sym = resolve_symbol(symbol)
     if not sym:
@@ -427,11 +432,17 @@ def lookup_stock(symbol: str) -> str:
     return _format_stock_data(data)
 
 
-@kg.tool
+@kg.tool(domain="market_data", cost="expensive")
 def get_fundamentals(symbol: str) -> str:
     """Fetch fundamental data: revenue trend, earnings, margins, growth.
 
     Use to understand the company's financial health.
+
+    Calls an external data provider — slower than lookup_stock, and coverage
+    is limited for A-shares/HK stocks (may return P/E only, or nothing).
+    Not needed for short-term trading questions; use for 'is this company
+    healthy / worth holding' questions. On failure it says so — fall back
+    to lookup_stock + get_technical_summary instead of retrying.
     """
     from yahooquery import Ticker
 
@@ -478,7 +489,7 @@ def get_fundamentals(symbol: str) -> str:
         )
 
 
-@kg.tool
+@kg.tool(domain="analysis", cost="moderate")
 def calculate_position_size(
     symbol: str,
     entry: float,
@@ -712,9 +723,15 @@ def _compute_technicals(closes: list[float]) -> dict[str, Any]:
     return _compute_indicators(bars)
 
 
-@kg.tool
+@kg.tool(domain="analysis", cost="moderate")
 def get_technical_summary(symbol: str) -> str:
-    """Compute RSI, moving averages, MACD, ATR, and Bollinger for a stock."""
+    """Compute RSI, moving averages, MACD, ATR, and Bollinger for a stock.
+
+    Returns raw indicator values without a verdict. For a composite
+    bullish/bearish signal with stop-loss/take-profit levels, prefer
+    compute_signal; use this when the analysis needs the raw numbers
+    themselves (e.g. citing a specific RSI or Bollinger position).
+    """
     sym = resolve_symbol(symbol) or symbol.upper().strip()
     bars = _get_history(sym)
     if not bars:
@@ -734,7 +751,7 @@ def get_technical_summary(symbol: str) -> str:
     )
 
 
-@kg.tool
+@kg.tool(domain="analysis", cost="moderate")
 def compute_signal(symbol: str, risk_mode: str | None = None) -> str:
     """Compute a composite technical signal for a stock.
 

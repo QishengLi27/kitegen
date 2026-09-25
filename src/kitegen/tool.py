@@ -24,6 +24,13 @@ class Tool:
     parameters: dict[str, Any]
     fn: Callable[..., Any]
     returns_directly: bool = False
+    # Capability metadata — framework-internal organization hints, NOT sent
+    # to the LLM (kept out of to_openai_schema/to_anthropic_schema so the
+    # model-visible surface stays stable). Consumed by capability catalogs
+    # and plan-time tool filtering.
+    domain: str = "general"
+    cost: str = "moderate"  # cheap | moderate | expensive (latency + external calls)
+    side_effect: bool = False  # True = writes state (record/set/delete)
 
     async def invoke(self, arguments: dict[str, Any], context: Context) -> Any:
         """Call the tool, filtering arguments to only what the function accepts."""
@@ -189,6 +196,9 @@ def tool(
     name: str | None = None,
     description: str | None = None,
     schema: dict[str, Any] | None = None,
+    domain: str = "general",
+    cost: str = "moderate",
+    side_effect: bool = False,
 ) -> Tool | Callable[[Callable[..., Any]], Tool]:
     """Decorate a function as a kitegen tool.
 
@@ -201,6 +211,13 @@ def tool(
         @kg.tool(name="calc", description="Evaluate a math expression.")
         def calculator(expression: str) -> float:
             return eval(expression)
+
+        @kg.tool(domain="portfolio", side_effect=True)
+        def record_position(symbol: str, shares: float) -> str:
+            ...
+
+    ``domain`` / ``cost`` / ``side_effect`` are capability metadata for the
+    framework (catalogs, plan-time filtering) — they are never sent to the LLM.
     """
 
     def _decorator(func: Callable[..., Any]) -> Tool:
@@ -209,6 +226,9 @@ def tool(
             description=description or _build_description(func),
             parameters=schema or _build_schema(func),
             fn=func,
+            domain=domain,
+            cost=cost,
+            side_effect=side_effect,
         )
 
     if fn is not None:

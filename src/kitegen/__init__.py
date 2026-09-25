@@ -20,6 +20,7 @@ Usage:
 """
 
 from kitegen.agent import Agent
+from kitegen.capability import capability_catalog
 from kitegen.checkpoint import Checkpointer, MemorySaver, PostgresSaver
 from kitegen.deploy import to_worker
 from kitegen.memory import BufferMemory, Memory
@@ -96,6 +97,8 @@ __all__ = [
     # Tools
     "Tool",
     "tool",
+    # Capability
+    "capability_catalog",
     # LLM adapters
     "LLM",
     "LLMAdapter",

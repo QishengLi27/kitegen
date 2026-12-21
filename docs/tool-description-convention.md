@@ -1,70 +1,76 @@
-# 工具描述约定（capability 的模型侧契约）
+# Tool Description Convention (the model-side contract for capabilities)
 
-- 日期：2026-09-22
-- 状态：约定生效中
-- 适用范围：所有 `@kg.tool` 装饰的函数（demo/ 与未来的框架 contrib）
+- Date: 2026-09-22
+- Status: In effect
+- Scope: every function decorated with `@kg.tool` (in `demo/` and future framework contrib)
 
-工具的 docstring 是 LLM 选择和使用工具的**唯一依据**——它是给模型读的 API 文档，
-不是给人读的注释。本约定规定 docstring 的段落结构。
+A tool's docstring is the **only basis** the LLM has for choosing and using the tool — it is
+API documentation written for the model, not a comment for humans. This convention defines
+the paragraph structure of that docstring.
 
-## 1. 关键机制：只有第一段进 schema
+## 1. The key mechanism: only the first paragraph reaches the schema
 
-`kitegen.tool._build_description` 只取 docstring 的**第一段落**（`\n\n` 之前）作为
-发给 LLM 的 `description`。后续段落目前不进 OpenAI/Anthropic schema。
+`kitegen.tool._build_description` takes only the **first paragraph** of the docstring
+(everything before the first `\n\n`) as the `description` sent to the LLM. Later paragraphs
+currently do not reach the OpenAI/Anthropic schema.
 
-由此得出硬规则：
+Hard rules that follow:
 
-- **第一段必须自包含**：做什么 + 何时用，压进第一段。模型看不到的提示等于没写。
-- **后续段落**给人读，也预留给 capability catalog（Step 3，`capability_catalog()`）
-  渲染使用——写边界、代价、例子。
+- **The first paragraph must be self-contained**: what it does + when to use it, compressed
+  into one paragraph. Guidance the model can't see is guidance that doesn't exist.
+- **Later paragraphs** are for humans, and are reserved for rendering by the capability
+  catalog (Step 3, `capability_catalog()`) — boundaries, costs, examples go here.
 
-## 2. 三段式结构
+## 2. The three-paragraph structure
 
 ```python
 @kg.tool
 def compute_signal(symbol: str, risk_mode: str | None = None) -> str:
-    """Compute a composite technical signal for a stock.      ← 第一段：做什么+何时用
+    """Compute a composite technical signal for a stock.      ← ¶1: what + when to use
     Use whenever giving short-term trading advice.
 
-    第二段（可选）：边界与代价——和哪些工具重叠、各自分工、
-    什么时候【不要】用、外部依赖是否慢/可能失败。
+    ¶2 (optional): boundaries and costs — overlap with other tools, the division
+    of labor between them, when NOT to use this one, whether external
+    dependencies are slow or flaky.
 
-    第三段（可选）：歧义触发词的中英文例子。                ← record_position 是范本
+    ¶3 (optional): examples for ambiguous trigger phrases.     ← record_position is the model
     """
 ```
 
-## 3. 各段落要求
+## 3. Requirements per paragraph
 
-| 段落 | 内容 | 模型可见 |
+| Paragraph | Content | Visible to the model |
 |---|---|---|
-| 第一段 | 做什么（一句话）+ 何时用（一句话）。触发词要具体（"止损/stop loss"） | ✅（唯一） |
-| 第二段 | 边界：和相近工具的分工（谁粗谁细、谁快谁慢）；不要用它的场景 | ❌（预留给 catalog） |
-| 第三段 | 中英文触发例子，尤其是中文口语表达 | ❌（预留给 catalog） |
+| ¶1 | What it does (one sentence) + when to use it (one sentence). Trigger words must be concrete ("stop loss", not "risk settings") | ✅ (the only one) |
+| ¶2 | Boundaries: division of labor with similar tools (coarse vs. fine, fast vs. slow); scenarios where it should NOT be used | ❌ (reserved for catalog) |
+| ¶3 | Trigger-phrase examples, especially colloquial phrasings | ❌ (reserved for catalog) |
 
-反面模式：
+Anti-patterns:
 
-- 第一段只有 "Get the user's current position" 而触发条件写在第二段
-  ——模型永远看不到触发条件
-- 例子写了很多但都在第二段之后——同上
+- ¶1 says only "Get the user's current position" while the trigger conditions live in ¶2
+  — the model never sees them
+- Plenty of examples, all after ¶1 — same problem
 
-## 4. 2026-09-22 审计结果（11 个工具）
+## 4. Audit results, 2026-09-22 (11 tools)
 
-| 工具 | 现状 | 处置 |
+| Tool | Finding | Action |
 |---|---|---|
-| `record_position` | 结构完整（触发词+中英例子），**但触发词和例子都在第二段起，模型实际只看到第一句** | 已在本次补第二段边界说明；第一段是否压缩进触发词，待 Step 3/4 统一决策（改第一段 = 改模型可见面） |
-| `compute_signal` | 优秀：做什么、何时用、原理、输出都有 | 不动 |
-| `calculate_position_size` | 优秀：公式+参数说明 | 不动 |
-| `set_stop_loss` / `set_take_profit` / `remove_position` | 有触发词和例子 | 不动 |
-| `get_my_position` | 有 when-to-use | 不动 |
-| `lookup_stock` | ⚠️ 没说返回什么、不返回什么 | ✅ 已补第二段（与 fundamentals/technicals 的分工） |
-| `get_fundamentals` | ⚠️ 没说外部依赖慢、A股/港股覆盖不全 | ✅ 已补第二段 |
-| `get_technical_summary` | ⚠️ 只有一句话，与 `compute_signal` 边界不清（最大缺口） | ✅ 已补第二段（原始指标 vs 综合判决的分工） |
-| `list_my_positions` | ⚠️ 与 `get_my_position` 分工未说明 | ✅ 已补第二段 |
+| `record_position` | Complete structure (triggers + examples), **but triggers and examples all start in ¶2, so the model effectively only sees the first sentence** | Boundary notes added to ¶2 in this pass; whether to compress triggers into ¶1 deferred to a Step 3/4 decision (changing ¶1 = changing the model-visible surface) |
+| `compute_signal` | Excellent: what, when, principle, output all present | Leave as is |
+| `calculate_position_size` | Excellent: formula + parameter notes | Leave as is |
+| `set_stop_loss` / `set_take_profit` / `remove_position` | Triggers and examples present | Leave as is |
+| `get_my_position` | Has when-to-use | Leave as is |
+| `lookup_stock` | ⚠️ Didn't say what it returns vs. doesn't return | ✅ ¶2 added (division of labor vs. fundamentals/technicals) |
+| `get_fundamentals` | ⚠️ Didn't say the external dependency is slow, or that A-share/HK coverage is spotty | ✅ ¶2 added |
+| `get_technical_summary` | ⚠️ One sentence only; boundary with `compute_signal` unclear (biggest gap) | ✅ ¶2 added (raw indicators vs. composite verdict) |
+| `list_my_positions` | ⚠️ Division of labor with `get_my_position` unstated | ✅ ¶2 added |
 
-## 5. 与元数据的关系
+## 5. Relationship to metadata
 
-描述约定管"模型怎么理解工具"；`domain` / `cost` / `side_effect` 元数据（Step 1，
-`src/kitegen/tool.py`）管"框架怎么组织工具"。两者互补：
+The description convention governs "how the model understands a tool"; the `domain` /
+`cost` / `side_effect` metadata (Step 1, `src/kitegen/tool.py`) governs "how the framework
+organizes tools". The two complement each other:
 
-- 元数据不进 LLM schema（保持模型可见面稳定）
-- catalog 渲染时把元数据标记和第二段边界说明一起呈现给 plan 节点
+- Metadata never enters the LLM schema (keeps the model-visible surface stable)
+- When the catalog renders, metadata labels and the ¶2 boundary notes are presented
+  together to the plan node

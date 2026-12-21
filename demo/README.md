@@ -19,7 +19,7 @@ On top of chat:
 
 | Feature | What it does |
 |---------|-------------|
-| **Portfolio** | Record positions in natural language ("我买了2500股000725.SZ，成本6.043"), persisted to `data/` |
+| **Portfolio** | Record positions in natural language ("I bought 2500 shares of 000725.SZ at 6.043"), persisted to `data/` |
 | **Stop-loss / take-profit** | Set per-position levels via chat; the agent suggests levels from technicals |
 | **Market monitor** | Background worker checks stops, take-profits, and ±5% daily moves |
 | **Daily briefing** | Auto-generated after 08:50 each day (or on demand) — full portfolio table with signals |
@@ -66,7 +66,7 @@ cd demo/frontend && npm install && npm run dev
 |--------|--------|-------|
 | US | YahooQuery | falls back to Tencent (`usAAPL.OQ`) when Yahoo is unreachable |
 | HK / A-share | Tencent free APIs | quotes + 260-day history + smartbox name search |
-| Company names | Tencent smartbox | any Chinese/English name resolves to a symbol (京东方 → 000725.SZ) |
+| Company names | Tencent smartbox | company names resolve to symbols (BOE Technology → 000725.SZ) |
 
 Symbol resolution order: direct code → static name map → smartbox search.
 

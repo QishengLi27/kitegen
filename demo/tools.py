@@ -6,13 +6,13 @@ free endpoints.
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import os
 import re
 from typing import Any
 
 import requests
-
 
 # ── Risk mode context ────────────────────────────────────────────────────────
 #
@@ -24,8 +24,8 @@ RISK_MODES = {"conservative", "normal", "aggressive"}
 
 RISK_PROFILES = {
     "conservative": {
-        "risk_pct": 0.5,      # % of equity risked per trade
-        "rsi_bull": 60,       # need stronger momentum to vote bullish
+        "risk_pct": 0.5,  # % of equity risked per trade
+        "rsi_bull": 60,  # need stronger momentum to vote bullish
         "rsi_bear": 40,
         "atr_stop_mult": 1.0,
         "atr_tp_mult": 1.5,
@@ -38,16 +38,17 @@ RISK_PROFILES = {
         "atr_tp_mult": 2.0,
     },
     "aggressive": {
-        "risk_pct": 2.0,      # larger position for bigger returns / faster recovery
-        "rsi_bull": 50,       # easier to trigger a bullish vote
+        "risk_pct": 2.0,  # larger position for bigger returns / faster recovery
+        "rsi_bull": 50,  # easier to trigger a bullish vote
         "rsi_bear": 50,
-        "atr_stop_mult": 1.5, # wider stop to ride volatility
-        "atr_tp_mult": 3.0,   # farther target for bigger payoff
+        "atr_stop_mult": 1.5,  # wider stop to ride volatility
+        "atr_tp_mult": 3.0,  # farther target for bigger payoff
     },
 }
 
 _RISK_MODE_VAR: contextvars.ContextVar[str] = contextvars.ContextVar(
-    "risk_mode", default=os.getenv("RISK_MODE", "normal").lower().strip()
+    "risk_mode",
+    default=os.getenv("RISK_MODE", "normal").lower().strip(),  # noqa: B039 — str is immutable
 )
 
 
@@ -101,7 +102,7 @@ def _fetch_tencent(symbol: str) -> dict[str, Any]:
     if not text.startswith(prefix):
         raise ValueError(f"Unexpected Tencent quote response: {text[:100]}")
 
-    parts = text[len(prefix):].rstrip('";').split("~")
+    parts = text[len(prefix) :].rstrip('";').split("~")
     if len(parts) < 46:
         raise ValueError(f"Insufficient Tencent data for {symbol}")
 
@@ -116,10 +117,7 @@ def _fetch_tencent(symbol: str) -> dict[str, Any]:
 
     # 52-week high/low computed from 1 year of kline history (quote fields
     # 44/45 are market-cap figures on A-shares, not prices)
-    hist_url = (
-        f"http://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
-        f"?param={code},day,,,260,qfq"
-    )
+    hist_url = f"http://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,260,qfq"
     hr = requests.get(hist_url, timeout=10).json()
     code_data = hr.get("data", {}).get(code, {})
     key = "qfqday" if "qfqday" in code_data else "day"
@@ -136,7 +134,9 @@ def _fetch_tencent(symbol: str) -> dict[str, Any]:
         "52h": round(max(all_closes), 2) if all_closes else None,
         "52l": round(min(all_closes), 2) if all_closes else None,
         "closes": closes,
-        "avg": round(sum(closes) / len(closes), 2) if closes else round((price + last_close) / 2, 2),
+        "avg": round(sum(closes) / len(closes), 2)
+        if closes
+        else round((price + last_close) / 2, 2),
         "vol": int(volume / 1_000_000),
         "trend": trend,
         "chg": chg,
@@ -178,7 +178,9 @@ def _fetch_yahooquery(symbol: str) -> dict[str, Any]:
         "52l": data.get("fiftyTwoWeekLow"),
         "closes": closes,
         "avg": round(sum(closes) / len(closes), 2) if closes else None,
-        "vol": int(data.get("regularMarketVolume", 0) / 1_000_000) if data.get("regularMarketVolume") else None,
+        "vol": int(data.get("regularMarketVolume", 0) / 1_000_000)
+        if data.get("regularMarketVolume")
+        else None,
         "trend": "up" if closes and closes[-1] > closes[0] else "down" if closes else "flat",
         "chg": round(((closes[-1] - closes[0]) / closes[0]) * 100, 2) if len(closes) >= 2 else 0,
     }
@@ -194,8 +196,7 @@ def _fetch_tencent_history(symbol: str, days: int = 60) -> list[float]:
     kline_code = code + ".OQ" if code.startswith("us") else code
 
     hist_url = (
-        f"http://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
-        f"?param={kline_code},day,,,{days},qfq"
+        f"http://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={kline_code},day,,,{days},qfq"
     )
     hr = requests.get(hist_url, timeout=10).json()
     code_data = hr.get("data", {}).get(kline_code, {})
@@ -256,18 +257,17 @@ def fetch_stock(symbol: str) -> dict[str, Any] | None:
 def _resolve_via_tencent(query: str) -> str | None:
     """Resolve a company name or code via Tencent smartbox search.
 
-    Format: v_hint="sz~000725~京东方A~jdfa~GP-A^sz~200725~京东方B~..."
+    Format: v_hint="sz~000725~<name-a>~jdfa~GP-A^sz~200725~<name-b>~..."
+    (response is GBK-encoded; the name field is non-ASCII for CN/HK stocks)
     """
     try:
-        r = requests.get(
-            f"http://smartbox.gtimg.cn/s3/?v=2&q={query}&t=all", timeout=5
-        )
+        r = requests.get(f"http://smartbox.gtimg.cn/s3/?v=2&q={query}&t=all", timeout=5)
         r.encoding = "gbk"
         text = r.text.strip()
         prefix = 'v_hint="'
         if not text.startswith(prefix) or len(text) < len(prefix) + 5:
             return None
-        payload = text[len(prefix):].rstrip('";')
+        payload = text[len(prefix) :].rstrip('";')
         items = payload.split("^")
         if not items:
             return None
@@ -299,9 +299,23 @@ def resolve_symbol(query: str) -> str | None:
 
     # Direct symbol match
     known = {
-        "AAPL", "GOOGL", "MSFT", "NVDA", "TSLA", "META", "AMZN",
-        "0700.HK", "9988.HK", "9618.HK", "1810.HK", "3690.HK",
-        "600519.SS", "000858.SZ", "300750.SZ", "002594.SZ", "688981.SS",
+        "AAPL",
+        "GOOGL",
+        "MSFT",
+        "NVDA",
+        "TSLA",
+        "META",
+        "AMZN",
+        "0700.HK",
+        "9988.HK",
+        "9618.HK",
+        "1810.HK",
+        "3690.HK",
+        "600519.SS",
+        "000858.SZ",
+        "300750.SZ",
+        "002594.SZ",
+        "688981.SS",
         "000725.SZ",
     }
     if upper in known:
@@ -322,78 +336,59 @@ def resolve_symbol(query: str) -> str | None:
         "meta": "META",
         "facebook": "META",
         "amazon": "AMZN",
-        "苹果": "AAPL",
-        "谷歌": "GOOGL",
-        "微软": "MSFT",
-        "英伟达": "NVDA",
-        "特斯拉": "TSLA",
-        "亚马逊": "AMZN",
         "tencent": "0700.HK",
         "alibaba": "9988.HK",
         "jd": "9618.HK",
+        "jd.com": "9618.HK",
         "xiaomi": "1810.HK",
         "meituan": "3690.HK",
-        "腾讯": "0700.HK",
-        "阿里巴巴": "9988.HK",
-        "阿里": "9988.HK",
-        "京东": "9618.HK",
-        "小米": "1810.HK",
-        "美团": "3690.HK",
         "kweichow moutai": "600519.SS",
         "moutai": "600519.SS",
         "wuliangye": "000858.SZ",
         "catl": "300750.SZ",
         "byd": "002594.SZ",
         "smic": "688981.SS",
-        "茅台": "600519.SS",
-        "贵州茅台": "600519.SS",
-        "五粮液": "000858.SZ",
-        "宁德时代": "300750.SZ",
-        "宁德": "300750.SZ",
-        "比亚迪": "002594.SZ",
-        "中芯国际": "688981.SS",
-        "中芯": "688981.SS",
-        # Common A-shares (longest match wins, e.g. BOE over JD substring)
-        "京东方": "000725.SZ",
-        "平安银行": "000001.SZ",
-        "中国平安": "601318.SS",
-        "招商银行": "600036.SS",
-        "工商银行": "601398.SS",
-        "建设银行": "601939.SS",
-        "农业银行": "601288.SS",
-        "中国银行": "601988.SS",
-        "万科": "000002.SZ",
-        "格力电器": "000651.SZ",
-        "美的集团": "000333.SZ",
-        "海康威视": "002415.SZ",
-        "隆基绿能": "601012.SS",
-        "阳光电源": "300274.SZ",
-        "东方财富": "300059.SZ",
-        "中信证券": "600030.SS",
-        "紫金矿业": "601899.SS",
-        "恒瑞医药": "600276.SS",
-        "药明康德": "603259.SS",
-        "片仔癀": "600436.SS",
-        "顺丰控股": "002352.SZ",
-        "长江电力": "600900.SS",
-        "泸州老窖": "000568.SZ",
-        "山西汾酒": "600809.SS",
-        "洋河股份": "002304.SZ",
-        "伊利股份": "600887.SS",
-        "海天味业": "603288.SS",
-        "牧原股份": "002714.SZ",
-        "三一重工": "600031.SS",
-        "汇川技术": "300124.SZ",
-        "北方华创": "002371.SZ",
-        "韦尔股份": "603501.SS",
-        "兆易创新": "603986.SS",
-        "中远海控": "601919.SS",
-        "中国石化": "600028.SS",
-        "中国石油": "601857.SS",
-        "中国神华": "601088.SS",
-        "中国移动": "600941.SS",
-        "中国电信": "601728.SS",
-        "中国联通": "600050.SS",
+        # Common A-shares by English name (longest match wins)
+        "boe": "000725.SZ",
+        "ping an bank": "000001.SZ",
+        "ping an insurance": "601318.SS",
+        "china merchants bank": "600036.SS",
+        "icbc": "601398.SS",
+        "china construction bank": "601939.SS",
+        "agricultural bank": "601288.SS",
+        "bank of china": "601988.SS",
+        "vanke": "000002.SZ",
+        "gree electric": "000651.SZ",
+        "midea": "000333.SZ",
+        "hikvision": "002415.SZ",
+        "longi": "601012.SS",
+        "sungrow": "300274.SZ",
+        "eastmoney": "300059.SZ",
+        "citic securities": "600030.SS",
+        "zijin mining": "601899.SS",
+        "hengrui": "600276.SS",
+        "wuxi apptec": "603259.SS",
+        "pien tze huang": "600436.SS",
+        "sf holding": "002352.SZ",
+        "china yangtze power": "600900.SS",
+        "luzhou laojiao": "000568.SZ",
+        "shanxi fenjiu": "600809.SS",
+        "yanghe": "002304.SZ",
+        "yili": "600887.SS",
+        "haitian": "603288.SS",
+        "muyuan": "002714.SZ",
+        "sany": "600031.SS",
+        "inovance": "300124.SZ",
+        "naura": "002371.SZ",
+        "will semiconductor": "603501.SS",
+        "gigadevice": "603986.SS",
+        "cosco": "601919.SS",
+        "sinopec": "600028.SS",
+        "petrochina": "601857.SS",
+        "china shenhua": "601088.SS",
+        "china mobile": "600941.SS",
+        "china telecom": "601728.SS",
+        "china unicom": "600050.SS",
     }
     lower = q.lower()
     best, best_len = None, 0
@@ -409,7 +404,7 @@ def resolve_symbol(query: str) -> str | None:
 
 # ── kitegen tools ────────────────────────────────────────────────────────────
 
-import kitegen as kg
+import kitegen as kg  # noqa: E402 — tool defs live below, after the data helpers
 
 
 @kg.tool(domain="market_data", cost="cheap")
@@ -451,10 +446,8 @@ def get_fundamentals(symbol: str) -> str:
     # Tencent has PE for A-shares/HK; yahooquery covers most other metrics
     tencent_pe = None
     if _to_tencent_code(sym):
-        try:
+        with contextlib.suppress(Exception):
             tencent_pe = _fetch_tencent(sym).get("pe")
-        except Exception:
-            pass
 
     try:
         t = Ticker(sym)
@@ -539,7 +532,7 @@ def calculate_position_size(
     )
 
 
-def _compute_indicators(bars: list[dict[str, float]]) -> dict[str, Any]:
+def _compute_indicators(bars: list[dict[str, float]]) -> dict[str, Any]:  # noqa: C901 — indicator stages could become helpers
     """Compute the full indicator set from OHLC bars.
 
     Single source of truth for all indicator math. Bars: [{"close": c, "high": h, "low": l}, ...]
@@ -611,8 +604,8 @@ def _compute_indicators(bars: list[dict[str, float]]) -> dict[str, Any]:
     if len(bars) >= 15:
         trs: list[float] = []
         for i in range(1, len(bars)):
-            h, l, pc = bars[i]["high"], bars[i]["low"], bars[i - 1]["close"]
-            trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+            h, low, pc = bars[i]["high"], bars[i]["low"], bars[i - 1]["close"]
+            trs.append(max(h - low, abs(h - pc), abs(low - pc)))
         atr = round(sum(trs[-14:]) / 14, 4)
 
     # Bollinger(20, 2)
@@ -626,9 +619,11 @@ def _compute_indicators(bars: list[dict[str, float]]) -> dict[str, Any]:
             "mid": round(mid, 2),
             "lower": round(mid - 2 * std, 2),
             "position": (
-                "upper" if closes[-1] >= mid + 2 * std else
-                "lower" if closes[-1] <= mid - 2 * std else
-                "middle"
+                "upper"
+                if closes[-1] >= mid + 2 * std
+                else "lower"
+                if closes[-1] <= mid - 2 * std
+                else "middle"
             ),
         }
 
@@ -701,11 +696,14 @@ def _get_history(symbol: str, days: int = 80) -> list[dict[str, float]] | None:
         bars = [
             # row format: [date, open, close, high, low, volume]
             {"close": float(r[2]), "high": float(r[3]), "low": float(r[4])}
-            for r in rows if len(r) > 4 and r[2]
+            for r in rows
+            if len(r) > 4 and r[2]
         ]
         return bars if len(bars) >= 20 else None
 
-    primary, fallback = (_from_tencent, _from_yahooquery) if is_cn else (_from_yahooquery, _from_tencent)
+    primary, fallback = (
+        (_from_tencent, _from_yahooquery) if is_cn else (_from_yahooquery, _from_tencent)
+    )
     for fetcher in (primary, fallback):
         try:
             bars = fetcher()
@@ -801,27 +799,36 @@ def compute_signal(symbol: str, risk_mode: str | None = None) -> str:
     votes.append(("momentum", momentum_vote))
 
     macd_state = tech["macd_state"]
-    macd_vote = 1 if macd_state in ("bullish", "bullish_cross") else \
-                -1 if macd_state in ("bearish", "bearish_cross") else 0
+    macd_vote = (
+        1
+        if macd_state in ("bullish", "bullish_cross")
+        else -1
+        if macd_state in ("bearish", "bearish_cross")
+        else 0
+    )
     votes.append(("macd", macd_vote))
 
     total = sum(v for _, v in votes)
     # "strong" requires all three votes aligned — two votes with a mixed
     # third is just bullish/bearish
     signal = (
-        "strong_bullish" if total == 3 else
-        "bullish" if total >= 1 else
-        "neutral" if total == 0 else
-        "bearish" if total <= -1 else
-        "strong_bearish"
+        "strong_bullish"
+        if total == 3
+        else "bullish"
+        if total >= 1
+        else "neutral"
+        if total == 0
+        else "bearish"
+        if total <= -1
+        else "strong_bearish"
     )
     confidence = round(abs(total) / len(votes), 2)
 
     # ── Volatility regime (ATR relative to recent average) ────────────────
     atrs = []
     for i in range(1, len(bars)):
-        h, l, pc = bars[i]["high"], bars[i]["low"], bars[i - 1]["close"]
-        atrs.append(max(h - l, abs(h - pc), abs(l - pc)))
+        h, low, pc = bars[i]["high"], bars[i]["low"], bars[i - 1]["close"]
+        atrs.append(max(h - low, abs(h - pc), abs(low - pc)))
     avg_atr = sum(atrs[-30:]) / len(atrs[-30:]) if atrs else 0
     atr_ratio = tech["atr14"] / avg_atr if avg_atr else 1.0
     volatility = "high" if atr_ratio > 1.5 else "low" if atr_ratio < 0.7 else "normal"

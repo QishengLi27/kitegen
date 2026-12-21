@@ -12,7 +12,7 @@ Run:
 """
 
 # Load .env before anything else
-import os as _os
+import contextlib
 from pathlib import Path as _Path
 
 try:
@@ -30,22 +30,22 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+
 import kitegen as kg
 from demo.agents import get_pipeline, llm_tracker
+
+# Market monitoring
+from demo.monitor import DATA_DIR, _save_json, load_alerts, start_monitor
 from demo.portfolio import (
-    Portfolio,
     Position,
     ensure_sample_portfolio,
     load_portfolio,
     save_portfolio,
 )
-from demo.tools import fetch_stock, resolve_symbol, set_risk_mode
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
-
-# Market monitoring
-from demo.monitor import _save_json, load_alerts, start_monitor, DATA_DIR
+from demo.tools import resolve_symbol, set_risk_mode
 
 # Enable kitegen debug logs
 logging.basicConfig(
@@ -89,6 +89,7 @@ async def _start_monitor():
     _asyncio.create_task(_autosave_usage())
     try:
         from demo.paper_engine import start_paper_trader
+
         _asyncio.create_task(start_paper_trader())
     except Exception:
         logging.getLogger("kitegen").exception("[paper] failed to start paper trader")
@@ -97,8 +98,6 @@ async def _start_monitor():
 async def _autosave_usage() -> None:
     """Persist LLM usage history every 60s (survives restarts)."""
     import asyncio as _asyncio
-
-    from demo.agents import llm_tracker
 
     while True:
         try:
@@ -110,7 +109,6 @@ async def _autosave_usage() -> None:
 
 def save_usage() -> None:
     """Write the token tracker to data/usage.json."""
-    import json as _json
 
     from demo.agents import llm_tracker
 
@@ -206,6 +204,7 @@ async def chat(request: Request):
     pipeline, pipeline_saver = get_pipeline(mode)
 
     if not msg:
+
         async def empty():
             yield f"data: {json.dumps({'type': 'error', 'message': 'Empty message'})}\n\n"
 
@@ -232,16 +231,22 @@ async def chat(request: Request):
         )
 
     # Force-refresh keywords bypass the research cache
-    force_research = any(k in msg.lower() for k in (
-        "重新研究", "重新分析", "深度分析", "deep dive", "force",
-    ))
+    force_research = any(
+        k in msg.lower()
+        for k in (
+            "re-research",
+            "reanalyze",
+            "deep dive",
+            "force",
+        )
+    )
 
     # Same thread_id per session is intentional — kitegen's checkpoint merge
     # semantics keep saved state as the base while the new keys win.
     state = {
         "user_message": msg + sym_hint,
         "history": history_text,
-        "symbol": sym,               # cache key for the research stage
+        "symbol": sym,  # cache key for the research stage
         "force_research": force_research,
         "_node_history": [],
     }
@@ -268,7 +273,7 @@ async def chat(request: Request):
     )
 
 
-async def _chat_event_stream(
+async def _chat_event_stream(  # noqa: C901 — event translation cases could become a table
     pipeline: Any,
     pipeline_saver: Any,
     state: dict,
@@ -340,17 +345,17 @@ async def _chat_event_stream(
             session.history.append({"role": "assistant", "content": collected})
 
         # Persist usage immediately — no waiting for the 60s autosave
-        try:
+        with contextlib.suppress(Exception):
             save_usage()
-        except Exception:
-            pass
 
         yield f"data: {json.dumps({'type': 'done', 'symbol': symbol})}\n\n"
     except Exception as e:
         err = str(e)
         # Friendly message for missing API key
         if "api_key" in err.lower() or "credentials" in err.lower():
-            err = "No LLM API key configured. Set OPENAI_API_KEY or LLM_API_KEY environment variable."
+            err = (
+                "No LLM API key configured. Set OPENAI_API_KEY or LLM_API_KEY environment variable."
+            )
         yield f"data: {json.dumps({'type': 'error', 'message': err})}\n\n"
 
 
@@ -376,10 +381,7 @@ async def get_portfolio():
 
     portfolio = load_portfolio("default")
     fetched = _fetch_all(list(portfolio.positions.keys()))
-    prices = {
-        symbol: (data["price"] if data else 0.0)
-        for symbol, data in fetched.items()
-    }
+    prices = {symbol: (data["price"] if data else 0.0) for symbol, data in fetched.items()}
 
     pnls = portfolio.all_pnl(prices)
     return {
@@ -447,8 +449,12 @@ async def get_paper_account():
     return {
         "cash": round(account.cash, 2),
         "positions": [
-            {"symbol": p.symbol, "shares": p.shares,
-             "cost_basis": p.cost_basis, "buy_date": p.buy_date}
+            {
+                "symbol": p.symbol,
+                "shares": p.shares,
+                "cost_basis": p.cost_basis,
+                "buy_date": p.buy_date,
+            }
             for p in account.positions.values()
         ],
         "snapshots": account.snapshots[-100:],

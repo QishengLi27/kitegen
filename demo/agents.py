@@ -11,10 +11,10 @@ Every strategy prompt requires BIDIRECTIONAL trade plans:
 
 from __future__ import annotations
 
-import os
+import contextlib
 
 import kitegen as kg
-from demo.portfolio import Position, Portfolio, load_portfolio
+from demo.portfolio import Position, load_portfolio
 from demo.tools import (
     calculate_position_size,
     compute_signal,
@@ -23,7 +23,6 @@ from demo.tools import (
     lookup_stock,
     resolve_symbol,
 )
-
 
 # ── Risk-mode prompt tailoring ───────────────────────────────────────────────
 
@@ -109,7 +108,7 @@ def get_my_position(symbol: str) -> str:
 def list_my_positions() -> str:
     """List all positions in the user's portfolio.
 
-    Use for portfolio-level questions ('我的持仓', 'what do I own',
+    Use for portfolio-level questions ('my positions', 'what do I own',
     'how is my portfolio doing'). For one stock's holding details
     (shares, cost basis, stop-loss), use get_my_position instead.
     """
@@ -118,9 +117,7 @@ def list_my_positions() -> str:
         return "Your portfolio is currently empty."
     lines = ["Your portfolio:"]
     for symbol, pos in portfolio.positions.items():
-        lines.append(
-            f"- {symbol}: {pos.shares} shares @ {pos.cost_basis} cost basis"
-        )
+        lines.append(f"- {symbol}: {pos.shares} shares @ {pos.cost_basis} cost basis")
     return "\n".join(lines)
 
 
@@ -131,16 +128,12 @@ def record_position(symbol: str, shares: float, cost_basis: float) -> str:
     Call this IMMEDIATELY when the user says they bought, hold, or own shares.
     Do NOT wait for further instructions.
 
-    English examples:
+    Examples:
         "I bought 100 AAPL at $180" -> record_position("AAPL", 100, 180)
         "I hold 50 shares of 600519.SS at 1600 cost" -> record_position("600519.SS", 50, 1600)
-
-    Chinese examples (common phrases to recognize):
-        "我买了2500股000725.SZ，成本6.043" -> record_position("000725.SZ", 2500, 6.043)
-        "我持有100股AAPL，成本180美元" -> record_position("AAPL", 100, 180)
-        "买入腾讯0700.HK 200股，成本375" -> record_position("0700.HK", 200, 375)
+        "Bought 200 shares of Tencent 0700.HK at 375" -> record_position("0700.HK", 200, 375)
     """
-    from demo.portfolio import Position, load_portfolio, save_portfolio
+    from demo.portfolio import load_portfolio, save_portfolio
 
     symbol = _normalize_symbol(symbol)
     if shares <= 0 or cost_basis <= 0:
@@ -162,7 +155,7 @@ def remove_position(symbol: str) -> str:
 
     Examples:
         "I sold all my AAPL" -> remove_position("AAPL")
-        "清空NVDA" -> remove_position("NVDA")
+        "Sold out of NVDA" -> remove_position("NVDA")
     """
     from demo.portfolio import load_portfolio, save_portfolio
 
@@ -179,11 +172,11 @@ def remove_position(symbol: str) -> str:
 def set_stop_loss(symbol: str, price: float) -> str:
     """Set a stop-loss price for a position.
 
-    Call when the user asks to set a stop (止损 / stop loss / 止损价).
+    Call when the user asks to set a stop (stop loss / stop price).
 
     Examples:
         "Set AAPL stop at 180" -> set_stop_loss("AAPL", 180)
-        "给茅台设个1250的止损" -> set_stop_loss("600519.SS", 1250)
+        "Set a 1250 stop loss on Moutai" -> set_stop_loss("600519.SS", 1250)
     """
     from demo.portfolio import load_portfolio, save_portfolio
 
@@ -204,11 +197,11 @@ def set_stop_loss(symbol: str, price: float) -> str:
 def set_take_profit(symbol: str, price: float) -> str:
     """Set a take-profit target price for a position.
 
-    Call when the user asks to set a target (止盈 / take profit / 目标价).
+    Call when the user asks to set a target (take profit / target price).
 
     Examples:
         "NVDA target 250" -> set_take_profit("NVDA", 250)
-        "腾讯止盈500" -> set_take_profit("0700.HK", 500)
+        "Take profit on Tencent at 500" -> set_take_profit("0700.HK", 500)
     """
     from demo.portfolio import load_portfolio, save_portfolio
 
@@ -258,10 +251,8 @@ def _load_usage_history() -> None:
 
     path = _Path(__file__).parent / "data" / "usage.json"
     if path.exists():
-        try:
+        with contextlib.suppress(OSError, _json.JSONDecodeError):
             llm_tracker.load_records(_json.loads(path.read_text(encoding="utf-8")))
-        except (OSError, _json.JSONDecodeError):
-            pass
 
 
 _load_usage_history()
@@ -297,11 +288,11 @@ def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent
             "Give specific, actionable suggestions for the coming days "
             "and the coming weeks, and explain your reasoning with numbers. "
             "If the user mentions a new trade or holding, use record_position to save it.\n\n"
-            "IMPORTANT: when the user says they bought/hold/added shares (including "
-            "Chinese phrases like 我买了... 我持有... 买入...), call record_position first, "
+            "IMPORTANT: when the user says they bought/hold/added shares, "
+            "call record_position first, "
             "then acknowledge the saved position before analyzing.\n\n"
             "RISK MANAGEMENT: suggest concrete stop-loss and take-profit levels. "
-            "If the user asks to set them (止损/止盈/stop loss/take profit), "
+            "If the user asks to set them (stop loss / take profit), "
             "call set_stop_loss or set_take_profit.\n\n"
             f"{risk_instruction}"
         ),
@@ -348,8 +339,7 @@ def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent
             "Always call compute_signal before giving short-term advice. "
             "Base your stop-loss and take-profit levels on the key_levels it returns "
             "(or justify a deviation with numbers).\n\n"
-            f"{risk_instruction}\n\n"
-            + BIDIRECTIONAL_PLAN
+            f"{risk_instruction}\n\n" + BIDIRECTIONAL_PLAN
         ),
         personality=f"{risk_personality} Always include exit AND add-on scenarios.",
         tools=[
@@ -409,14 +399,16 @@ async def _research_node(state: dict, researcher: kg.Agent) -> dict:
         if cached:
             state["research"] = cached["report"]
             state["research_cached"] = True
-            await kg.stream_event({
-                "type": "stage",
-                "stage": "research",
-                "content": (
-                    f"{cached['report']}\n\n"
-                    f"(cached research report, generated {cached['generated_at']})"
-                ),
-            })
+            await kg.stream_event(
+                {
+                    "type": "stage",
+                    "stage": "research",
+                    "content": (
+                        f"{cached['report']}\n\n"
+                        f"(cached research report, generated {cached['generated_at']})"
+                    ),
+                }
+            )
             return state
 
     result = await researcher.execute({"input": _stage_prompt(state, "")})
@@ -424,14 +416,11 @@ async def _research_node(state: dict, researcher: kg.Agent) -> dict:
     state["research_cached"] = False
 
     if symbol:
-        try:
+        # cache is best-effort
+        with contextlib.suppress(OSError):
             cache_research(symbol, state["research"])
-        except OSError:
-            pass  # cache is best-effort
 
-    await kg.stream_event(
-        {"type": "stage", "stage": "research", "content": state["research"]}
-    )
+    await kg.stream_event({"type": "stage", "stage": "research", "content": state["research"]})
     return state
 
 
@@ -447,9 +436,7 @@ async def _strategy_node(state: dict, strategist: kg.Agent) -> dict:
     )
     result = await strategist.execute({"input": prompt})
     state["strategy"] = result.get("output", "")
-    await kg.stream_event(
-        {"type": "stage", "stage": "strategy", "content": state["strategy"]}
-    )
+    await kg.stream_event({"type": "stage", "stage": "strategy", "content": state["strategy"]})
     return state
 
 
@@ -510,8 +497,7 @@ def build_pipeline(risk_mode: str = "normal") -> tuple[kg.Graph, kg.MemorySaver]
 # three up front keeps mode switching cheap while each keeps mode-specific
 # agent goals/personalities.
 PIPELINES: dict[str, tuple[kg.Graph, kg.MemorySaver]] = {
-    mode: build_pipeline(mode)
-    for mode in ("conservative", "normal", "aggressive")
+    mode: build_pipeline(mode) for mode in ("conservative", "normal", "aggressive")
 }
 
 

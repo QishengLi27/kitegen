@@ -116,6 +116,7 @@ class Agent(Runnable):
             # events into the graph's event stream so callers can observe live
             # progress (e.g. SSE progress events in a web UI).
             from kitegen.graph import _stream_queue
+
             queue = _stream_queue.get()
             if queue is not None:
                 context._stream_queue = queue
@@ -131,28 +132,34 @@ class Agent(Runnable):
         tool_map = {t.name: t for t in self.tools}
 
         import logging
+
         _log = logging.getLogger("kitegen.agent")
 
         for iteration in range(self.max_iterations):
-            _log.info("[%s] iteration %d/%d, %d messages", self.role, iteration + 1,
-                      self.max_iterations, len(messages))
+            _log.info(
+                "[%s] iteration %d/%d, %d messages",
+                self.role,
+                iteration + 1,
+                self.max_iterations,
+                len(messages),
+            )
 
             response = await self.llm.chat(
                 messages,
                 tools=tool_schemas,
             )
 
-            _log.info("[%s] LLM response: content=%s, tool_calls=%s",
-                      self.role,
-                      (response.content or "")[:100],
-                      [tc.name for tc in (response.tool_calls or [])])
+            _log.info(
+                "[%s] LLM response: content=%s, tool_calls=%s",
+                self.role,
+                (response.content or "")[:100],
+                [tc.name for tc in (response.tool_calls or [])],
+            )
 
             # Tool calls — execute them and feed results back
             if response.tool_calls:
                 # Add assistant message with tool calls
-                messages.append(
-                    Message(role="assistant", tool_calls=response.tool_calls)
-                )
+                messages.append(Message(role="assistant", tool_calls=response.tool_calls))
 
                 for tc in response.tool_calls:
                     context.stream(
@@ -208,7 +215,11 @@ class Agent(Runnable):
             state[self.output_key] = self._finalize_output(content, user_text)
             return state
 
-        _log.warning("[%s] max iterations (%d) reached — returning last response", self.role, self.max_iterations)
+        _log.warning(
+            "[%s] max iterations (%d) reached — returning last response",
+            self.role,
+            self.max_iterations,
+        )
 
         # Max iterations reached — use the last response as the answer
         content = response.content or "Unable to complete analysis."

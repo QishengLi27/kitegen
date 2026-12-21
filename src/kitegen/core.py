@@ -7,6 +7,7 @@ Agent, Task, Crew, Graph, and plain functions are all Executable.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 import uuid
 from abc import ABC, abstractmethod
@@ -43,6 +44,10 @@ class Context:
 
     A Context is created once per run and passed through every executable.
     It carries checkpointing, streaming, interrupt, and retry infrastructure.
+
+    ``path`` identifies this context's position in the execution hierarchy
+    (e.g. ``research.searcher[2]``); events emitted via ``stream()`` are
+    stamped with it so observers can tell nested sources apart.
     """
 
     thread_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
@@ -50,14 +55,21 @@ class Context:
     retry_policy: RetryPolicy = field(default_factory=RetryPolicy)
     interrupt_payload: Any | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    path: str = ""
 
     # These are set by the runtime (Agent, Graph, etc.) when streaming/checkpointing
     _stream_queue: asyncio.Queue[Any] | None = field(default=None, repr=False)
     _checkpointer: Any | None = field(default=None, repr=False)
 
     def stream(self, event: Any) -> None:
-        """Emit an event into the active stream, if any."""
+        """Emit an event into the active stream, if any.
+
+        Events with a ``path`` attribute are stamped with this context's
+        path when they don't already carry one.
+        """
         if self._stream_queue is not None:
+            if hasattr(event, "path") and not event.path:
+                event.path = self.path
             try:
                 self._stream_queue.put_nowait(event)
             except asyncio.QueueFull:
@@ -71,6 +83,7 @@ class Context:
             retry_policy=overrides.get("retry_policy", self.retry_policy),
             interrupt_payload=overrides.get("interrupt_payload", self.interrupt_payload),
             metadata=overrides.get("metadata", dict(self.metadata)),
+            path=overrides.get("path", self.path),
             _stream_queue=overrides.get("_stream_queue", self._stream_queue),
             _checkpointer=overrides.get("_checkpointer", self._checkpointer),
         )
@@ -153,14 +166,23 @@ class Runnable(ABC):
 
 
 class FunctionExecutable(Runnable):
-    """Wraps a sync or async callable as an Executable."""
+    """Wraps a sync or async callable as an Executable.
+
+    Arity-aware: callables taking two parameters receive
+    ``(state, context)``; callables taking one receive just ``(state)``.
+    """
 
     def __init__(self, fn: Callable[..., Awaitable[dict[str, Any]] | dict[str, Any]]):
         self.fn = fn
         self._name = getattr(fn, "__name__", "function")
+        # Bound methods and functools.partial are normalized by inspect.
+        try:
+            self._arity = len(inspect.signature(fn).parameters)
+        except (TypeError, ValueError):
+            self._arity = 2
 
     async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]:
-        result = self.fn(state, context)
+        result = self.fn(state, context) if self._arity >= 2 else self.fn(state)
         if asyncio.iscoroutine(result):
             result = await result
         return cast(dict[str, Any], result)
@@ -206,6 +228,7 @@ class NodeStart:
     """Emitted when a node/executable begins execution."""
 
     node: str
+    path: str = ""
 
 
 @dataclass
@@ -214,6 +237,7 @@ class NodeEnd:
 
     node: str
     trace: NodeTrace | None = None
+    path: str = ""
 
 
 @dataclass
@@ -222,6 +246,7 @@ class NodeError:
 
     node: str
     error: str
+    path: str = ""
 
 
 @dataclass
@@ -231,6 +256,7 @@ class ToolCallEvent:
     node: str
     tool: str
     arguments: dict[str, Any]
+    path: str = ""
 
 
 @dataclass
@@ -240,6 +266,7 @@ class ToolResultEvent:
     node: str
     tool: str
     result: Any
+    path: str = ""
 
 
 @dataclass
@@ -248,6 +275,7 @@ class TokenEvent:
 
     node: str
     content: str
+    path: str = ""
 
 
 @dataclass
@@ -256,6 +284,7 @@ class Interrupt:
 
     node: str
     payload: Any
+    path: str = ""
 
 
 @dataclass
@@ -271,6 +300,7 @@ class Custom:
 
     node: str
     data: Any
+    path: str = ""
 
 
 # ── Exceptions ─────────────────────────────────────────────────────────────

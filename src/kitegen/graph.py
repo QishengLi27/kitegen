@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from kitegen.core import (
     Complete,
+    Context,
     Custom,
     Interrupt,
     InterruptError,
@@ -33,6 +34,7 @@ from kitegen.core import (
     NodeError,
     NodeStart,
     NodeTrace,
+    as_executable,
 )
 
 if TYPE_CHECKING:
@@ -47,7 +49,7 @@ RouterFn = Callable[[dict], str]
 
 
 async def stream_event(data: Any) -> None:
-    """Emit custom data into the enclosing agent's event stream.
+    """Emit custom data into the enclosing run's event stream.
 
     Call this inside a node function during ``invoke_stream()``.
     The data is yielded as a ``Custom`` event to the caller.
@@ -61,13 +63,16 @@ async def stream_event(data: Any) -> None:
     """
     q = _stream_queue.get()
     if q is not None:
-        await q.put(Custom(node=_current_node_name.get(), data=data))
+        await q.put(Custom(node=_current_node_name.get(), data=data, path=_current_path.get()))
 
 
 _current_agent: contextvars.ContextVar[Agent] = contextvars.ContextVar("kitegen_agent")
 _stream_queue: contextvars.ContextVar = contextvars.ContextVar("kitegen_stream_queue", default=None)
 _current_node_name: contextvars.ContextVar[str] = contextvars.ContextVar(
     "kitegen_current_node", default=""
+)
+_current_path: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "kitegen_current_path", default=""
 )
 
 
@@ -142,21 +147,28 @@ class Agent:
         self,
         node_fn: NodeFn,
         state: dict[str, Any],
-        node_name: str,
+        ctx: Context,
         max_retries: int,
         trace: NodeTrace,
     ) -> tuple[dict[str, Any], Any]:
         """Execute a node with retry logic.
 
+        The node is wrapped via ``as_executable`` and receives the run's
+        Context — plain one-argument functions are untouched, two-argument
+        functions get the Context, and Runnable nodes (e.g. Agent) receive
+        the shared event bus directly.
+
         Returns:
             (state, interrupt_payload) — interrupt_payload is None on success,
             or the value passed to interrupt() if the node paused.
         """
+        runner = as_executable(node_fn)
         for attempt in range(max_retries + 1):
             token = _current_agent.set(self)
-            _current_node_name.set(node_name)
+            _current_node_name.set(ctx.node_name or "")
+            _current_path.set(ctx.path)
             try:
-                state = await node_fn(state)
+                state = await runner.execute(state, ctx)
                 trace.finished_at = time.time()
                 return state, None
             except InterruptError as e:
@@ -168,18 +180,108 @@ class Agent:
                     raise
                 logger.warning(
                     "[kitegen] Node '%s' retry %d/%d: %s",
-                    node_name,
+                    ctx.node_name,
                     attempt + 1,
                     max_retries,
                     e,
                 )
                 await asyncio.sleep(2**attempt)
-            except Exception:
-                raise
             finally:
                 _current_agent.reset(token)
         # The loop always returns or raises; mypy cannot prove it
         raise RuntimeError("unreachable: retry loop exited without result")
+
+    def _emit(self, queue: asyncio.Queue | None, event: Any) -> None:
+        """Queue an event for stream consumers (no-op outside streaming)."""
+        if queue is not None:
+            queue.put_nowait(event)
+
+    async def _run(
+        self,
+        state: dict[str, Any],
+        tid: str,
+        max_retries: int = 2,
+        queue: asyncio.Queue | None = None,
+        parent_path: str = "",
+    ) -> dict[str, Any]:
+        """Execute the node chain, emitting events to ``queue`` when given.
+
+        Shared by invoke() (no queue), invoke_stream() (queue + pump), and
+        nested execute() (the parent's queue, path-qualified).
+        """
+        state.setdefault("_node_history", [])
+        current: str | None = state.get("_resume_from") or self._entry
+        state.pop("_resume_from", None)
+
+        while current is not None:
+            node_fn = self._nodes.get(current)
+            if node_fn is None:
+                raise ValueError(f"Node '{current}' not found")
+
+            node_path = f"{parent_path}/{current}" if parent_path else current
+            self._emit(queue, NodeStart(node=current, path=node_path))
+
+            trace = NodeTrace(node=current, started_at=time.time())
+            ctx = Context(
+                thread_id=tid,
+                node_name=current,
+                path=node_path,
+                _stream_queue=queue,
+                _checkpointer=self._checkpointer,
+            )
+            try:
+                state, interrupt_payload = await self._execute_node(
+                    node_fn, state, ctx, max_retries, trace
+                )
+            except Exception as e:
+                trace.error = str(e)
+                self._emit(queue, NodeError(node=current, error=str(e), path=node_path))
+                raise
+
+            state["_node_history"].append(trace)
+
+            if interrupt_payload is not None:
+                state["_interrupted_at"] = current
+                if self._checkpointer:
+                    await self._checkpointer.save(state, tid)
+                self._emit(
+                    queue, Interrupt(node=current, payload=interrupt_payload, path=node_path)
+                )
+                return state
+
+            self._emit(queue, NodeEnd(node=current, trace=trace, path=node_path))
+            current = await self._next(current, state)
+
+        state["_completed"] = True
+        if self._checkpointer:
+            await self._checkpointer.save(state, tid)
+        return state
+
+    async def execute(
+        self, state: dict[str, Any], context: Context | None = None
+    ) -> dict[str, Any]:
+        """Run the graph as a nested Executable node.
+
+        Without a context this behaves like ``invoke()``. When the graph is
+        a node inside an outer run, the parent's context carries the shared
+        event bus — every inner event lands in it with paths qualified by
+        the parent's path (e.g. ``outer/inner_node``).
+        """
+        if context is None:
+            return await self.invoke(state)
+        tid = context.thread_id
+        if self._checkpointer and not state.get("_resume_from"):
+            saved = await self._checkpointer.load(tid)
+            if saved:
+                state = {**saved, **state}
+                logger.info("[kitegen] Restored state: %s", tid)
+        state["_thread_id"] = tid
+        return await self._run(
+            state,
+            tid,
+            queue=context._stream_queue,
+            parent_path=context.path,
+        )
 
     async def invoke(
         self,
@@ -201,46 +303,10 @@ class Agent:
                 logger.info("[kitegen] Restored state: %s", tid)
 
         state["_thread_id"] = tid
-        state.setdefault("_node_history", [])
+        return await self._run(state, tid, max_retries)
 
-        current = state.get("_resume_from") or self._entry
-        state.pop("_resume_from", None)
-
-        while current is not None:
-            node_fn = self._nodes.get(current)
-            if node_fn is None:
-                raise ValueError(f"Node '{current}' not found")
-
-            trace = NodeTrace(node=current, started_at=time.time())
-            try:
-                state, interrupt_payload = await self._execute_node(
-                    node_fn,
-                    state,
-                    current,
-                    max_retries,
-                    trace,
-                )
-            except Exception as e:
-                trace.error = str(e)
-                raise
-
-            state["_node_history"].append(trace)
-
-            if interrupt_payload is not None:
-                state["_interrupted_at"] = current
-                if self._checkpointer:
-                    await self._checkpointer.save(state, tid)
-                return state
-
-            current = await self._next(current, state)
-
-        state["_completed"] = True
-        if self._checkpointer:
-            await self._checkpointer.save(state, tid)
-        return state
-
-    # Complexity is scheduled for the P0 graph split — see
-    # docs/superpowers/specs/2026-12-20-patterns-library-design.md §4 K1
+    # Complexity from the pump/cleanup bookkeeping; helpers land with the
+    # P0.5 graph split (docs/superpowers/plans/2026-12-21-p0-kernel-hardening.md)
     async def invoke_stream(  # noqa: C901
         self,
         state: dict[str, Any],
@@ -251,7 +317,8 @@ class Agent:
 
         Like ``invoke()``, but yields typed event objects instead of
         returning the final state. Inside nodes, call ``stream_event(data)``
-        to push ``Custom`` events into this stream.
+        to push ``Custom`` events into this stream. Events from nested
+        executables carry a hierarchical ``path`` (e.g. ``flow/sub_node``).
 
         Usage:
             async for event in agent.invoke_stream(state, thread_id="t1"):
@@ -271,10 +338,6 @@ class Agent:
                 logger.info("[kitegen] Restored state: %s", tid)
 
         state["_thread_id"] = tid
-        state.setdefault("_node_history", [])
-
-        current: str | None = state.get("_resume_from") or self._entry
-        state.pop("_resume_from", None)
 
         q: asyncio.Queue = asyncio.Queue()
         token_q = _stream_queue.set(q)
@@ -282,96 +345,49 @@ class Agent:
         # stream early, the finally block runs in the caller's context and
         # ContextVar tokens must be reset in the context that created them.
         _cleanup_ctx = contextvars.copy_context()
-        node_task: asyncio.Task | None = None
+        task: asyncio.Task | None = None
         getter: asyncio.Task | None = None
 
         def _reset_stream_var() -> None:
             _stream_queue.reset(token_q)
 
         try:
-            while current is not None:
-                node_fn = self._nodes.get(current)
-                if node_fn is None:
-                    raise ValueError(f"Node '{current}' not found")
+            task = asyncio.ensure_future(self._run(state, tid, max_retries, queue=q))
+            interrupted = False
 
-                yield NodeStart(node=current)
-
-                trace = NodeTrace(node=current, started_at=time.time())
-
-                # Run node in background task so we can yield stream events
-                node_task = asyncio.ensure_future(
-                    self._execute_node(node_fn, state, current, max_retries, trace)
+            while not task.done():
+                getter = asyncio.ensure_future(q.get())
+                done, pending = await asyncio.wait(
+                    [task, getter], return_when=asyncio.FIRST_COMPLETED
                 )
+                if getter in done:
+                    event = getter.result()
+                    if isinstance(event, Interrupt):
+                        interrupted = True
+                    yield event
+                if getter in pending:
+                    getter.cancel()
+                getter = None
 
-                # Stream loop: yield events while node runs
-                try:
-                    while True:
-                        if node_task.done():
-                            break
-                        getter = asyncio.ensure_future(q.get())
-                        done, pending = await asyncio.wait(
-                            [node_task, getter],
-                            return_when=asyncio.FIRST_COMPLETED,
-                        )
-                        if getter in done:
-                            yield getter.result()
-                        if getter in pending:
-                            getter.cancel()
-                        getter = None
-                finally:
-                    # Stream closed early (client stopped) or an error
-                    # occurred — cancel the in-flight node task and the
-                    # pending queue getter. Any in-flight exception
-                    # (GeneratorExit or otherwise) continues propagating
-                    # after this block.
-                    if getter is not None and not getter.done():
-                        getter.cancel()
-                    if node_task is not None and not node_task.done():
-                        node_task.cancel()
-                        with contextlib.suppress(asyncio.CancelledError, Exception):
-                            node_task.result()
+            # Drain remaining events
+            while not q.empty():
+                event = q.get_nowait()
+                if isinstance(event, Interrupt):
+                    interrupted = True
+                yield event
 
-                # Process node result
-                try:
-                    state, interrupt_payload = node_task.result()
-                except Exception as e:
-                    yield NodeError(node=current, error=str(e))
-                    # Drain remaining events before re-raising
-                    while not q.empty():
-                        yield q.get_nowait()
-                    raise
-
-                state["_node_history"].append(trace)
-
-                if interrupt_payload is not None:
-                    state["_interrupted_at"] = current
-                    if self._checkpointer:
-                        await self._checkpointer.save(state, tid)
-                    yield Interrupt(node=current, payload=interrupt_payload)
-                    # Drain remaining events
-                    while not q.empty():
-                        yield q.get_nowait()
-                    return
-
-                yield NodeEnd(node=current, trace=trace)
-
-                # Drain any remaining stream events
-                while not q.empty():
-                    yield q.get_nowait()
-
-                current = await self._next(current, state)
-
-            state["_completed"] = True
-            if self._checkpointer:
-                await self._checkpointer.save(state, tid)
-            yield Complete()
+            task.result()  # propagate node errors after events are drained
+            if not interrupted:
+                yield Complete()
         finally:
             # Cleanup on any exit — also catches GeneratorExit from the
             # caller closing the stream mid-node
-            if node_task is not None and not node_task.done():
-                node_task.cancel()
+            if getter is not None and not getter.done():
+                getter.cancel()
+            if task is not None and not task.done():
+                task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
-                    node_task.result()
+                    task.result()
             with contextlib.suppress(ValueError):
                 # context may already be torn down
                 _cleanup_ctx.run(_reset_stream_var)

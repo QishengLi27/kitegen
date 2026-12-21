@@ -107,19 +107,13 @@ class Agent(Runnable):
     ) -> dict[str, Any]:
         """Run the agent's tool-calling loop. Updates and returns state.
 
-        ``context`` is optional — when called as a Graph node, a default
-        Context is created automatically.
+        ``context`` is optional — standalone runs get a fresh one. When the
+        agent runs as a graph node, the graph passes a context carrying the
+        shared event bus, so this agent's tool events flow into the graph
+        stream naturally.
         """
         if context is None:
             context = Context()
-            # When running as a Graph node, wire the agent's internal tool-call
-            # events into the graph's event stream so callers can observe live
-            # progress (e.g. SSE progress events in a web UI).
-            from kitegen.graph import _stream_queue
-
-            queue = _stream_queue.get()
-            if queue is not None:
-                context._stream_queue = queue
         node_name = context.node_name or self.role
 
         user_text = self._build_user_message(state)

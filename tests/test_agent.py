@@ -136,9 +136,72 @@ async def test_agent_max_iterations_stops_loop():
 
     result = await agent.run({"input": "go"})
 
-    # Should stop after max_iterations, returning whatever the LLM last said
-    assert len(llm.calls) == 3
+    # 3 tool-calling iterations + 1 final no-tools call
+    assert len(llm.calls) == 4
+    assert llm.calls[-1][1] is None  # final call has tools disabled
     assert result.get("output") is not None
+
+
+async def test_agent_allows_multiple_tool_rounds():
+    """Agent may call tools in consecutive iterations (no forced stop)."""
+    llm = FakeLLM(
+        [
+            make_response(
+                tool_calls=[kg.ToolCall(id="c1", name="add", arguments={"a": 1, "b": 1})]
+            ),
+            make_response(
+                tool_calls=[kg.ToolCall(id="c2", name="add", arguments={"a": 2, "b": 2})]
+            ),
+            make_response(content="2 then 4."),
+        ]
+    )
+
+    @kg.tool
+    def add(a: int, b: int) -> int:
+        """Add two numbers."""
+        return a + b
+
+    agent = kg.Agent(role="calc", goal="add", tools=[add], llm=llm)
+
+    result = await agent.run({"input": "keep adding"})
+
+    assert result["output"] == "2 then 4."
+    assert len(llm.calls) == 3
+    # No "do not call more tools" instruction is injected between rounds
+    for messages, _tools in llm.calls:
+        for msg in messages:
+            assert "Do NOT call any more tools" not in (msg.content or "")
+
+
+async def test_agent_final_answer_after_iteration_cap():
+    """On hitting the cap, the agent asks for a final answer without tools."""
+    llm = FakeLLM(
+        [
+            make_response(tool_calls=[kg.ToolCall(id="c1", name="tick", arguments={})]),
+            make_response(tool_calls=[kg.ToolCall(id="c2", name="tick", arguments={})]),
+            make_response(content="final summary"),
+        ]
+    )
+
+    @kg.tool
+    def tick() -> str:
+        return "tock"
+
+    agent = kg.Agent(
+        role="clock",
+        goal="tick",
+        tools=[tick],
+        llm=llm,
+        max_iterations=2,
+    )
+
+    result = await agent.run({"input": "go"})
+
+    assert result["output"] == "final summary"
+    assert len(llm.calls) == 3
+    assert llm.calls[-1][1] is None  # tools=None on the final call
+    final_messages = llm.calls[-1][0]
+    assert "iteration limit" in final_messages[-1].content
 
 
 async def test_agent_custom_system_prompt():

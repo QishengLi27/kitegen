@@ -14,6 +14,7 @@ Agents are Executables — they can be graph nodes, task runners, or standalone.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from kitegen.core import (
@@ -22,8 +23,10 @@ from kitegen.core import (
     ToolCallEvent,
     ToolResultEvent,
 )
-from kitegen.llm import LLMAdapter, Message, OpenAIAdapter
+from kitegen.llm import LLMAdapter, LLMResponse, Message, OpenAIAdapter
 from kitegen.tool import Tool
+
+_log = logging.getLogger("kitegen.agent")
 
 
 class Agent(Runnable):
@@ -80,10 +83,10 @@ class Agent(Runnable):
 
         if self.tools:
             parts.append(
-                "TOOL USAGE RULES (critical):\n"
-                "- Call a tool ONLY when you need information you don't have.\n"
-                "- After receiving tool results, DO NOT call any more tools.\n"
-                "- Analyze the tool output and give your final answer immediately."
+                "TOOL USAGE:\n"
+                "- Call a tool only when you need information you don't have.\n"
+                "- When you have enough information, give your final answer "
+                "without calling more tools."
             )
         else:
             parts.append("Provide a clear, direct answer.")
@@ -117,17 +120,8 @@ class Agent(Runnable):
         node_name = context.node_name or self.role
 
         user_text = self._build_user_message(state)
-        messages: list[Message] = [Message(role="system", content=self._render_system_prompt())]
-        if self.memory is not None:
-            messages.extend(self.memory.get())  # previous exchanges as context
-        messages.append(Message(role="user", content=user_text))
-
+        messages = self._initial_messages(user_text)
         tool_schemas = [t.to_openai_schema() for t in self.tools] if self.tools else None
-        tool_map = {t.name: t for t in self.tools}
-
-        import logging
-
-        _log = logging.getLogger("kitegen.agent")
 
         for iteration in range(self.max_iterations):
             _log.info(
@@ -138,10 +132,7 @@ class Agent(Runnable):
                 len(messages),
             )
 
-            response = await self.llm.chat(
-                messages,
-                tools=tool_schemas,
-            )
+            response = await self.llm.chat(messages, tools=tool_schemas)
 
             _log.info(
                 "[%s] LLM response: content=%s, tool_calls=%s",
@@ -150,57 +141,8 @@ class Agent(Runnable):
                 [tc.name for tc in (response.tool_calls or [])],
             )
 
-            # Tool calls — execute them and feed results back
             if response.tool_calls:
-                # Add assistant message with tool calls
-                messages.append(Message(role="assistant", tool_calls=response.tool_calls))
-
-                for tc in response.tool_calls:
-                    context.stream(
-                        ToolCallEvent(
-                            node=node_name,
-                            tool=tc.name,
-                            arguments=tc.arguments,
-                        )
-                    )
-
-                    tool = tool_map.get(tc.name)
-                    if tool:
-                        try:
-                            result = await tool.invoke(tc.arguments, context)
-                        except Exception as exc:
-                            _log.error("[%s] tool '%s' failed: %s", self.role, tc.name, exc)
-                            result = f"Error: {exc}"
-                    else:
-                        result = f"Error: unknown tool '{tc.name}'"
-
-                    context.stream(
-                        ToolResultEvent(
-                            node=node_name,
-                            tool=tc.name,
-                            result=result,
-                        )
-                    )
-
-                    messages.append(
-                        Message(
-                            role="tool",
-                            content=str(result),
-                            tool_call_id=tc.id,
-                        )
-                    )
-
-                # Inject instruction to stop calling tools
-                messages.append(
-                    Message(
-                        role="user",
-                        content=(
-                            "You now have the information you need. "
-                            "Provide your final analysis now. Do NOT call any more tools."
-                        ),
-                    )
-                )
-
+                await self._run_tool_calls(response, messages, context, node_name)
                 continue  # Loop: feed results back to LLM
 
             # Final answer — no tool calls
@@ -209,16 +151,70 @@ class Agent(Runnable):
             state[self.output_key] = self._finalize_output(content, user_text)
             return state
 
+        # Standard ReAct: on hitting the iteration cap, make one final call
+        # without tools so the model summarizes what it gathered instead of
+        # silently returning a truncated tool-loop state.
         _log.warning(
-            "[%s] max iterations (%d) reached — returning last response",
+            "[%s] max iterations (%d) reached — requesting final answer",
             self.role,
             self.max_iterations,
         )
-
-        # Max iterations reached — use the last response as the answer
-        content = response.content or "Unable to complete analysis."
+        content = await self._final_answer(messages, user_text)
         state[self.output_key] = self._finalize_output(content, user_text)
         return state
+
+    def _initial_messages(self, user_text: str) -> list[Message]:
+        """Build the opening message list: system prompt, memory, user input."""
+        messages: list[Message] = [Message(role="system", content=self._render_system_prompt())]
+        if self.memory is not None:
+            messages.extend(self.memory.get())  # previous exchanges as context
+        messages.append(Message(role="user", content=user_text))
+        return messages
+
+    async def _run_tool_calls(
+        self,
+        response: LLMResponse,
+        messages: list[Message],
+        context: Context,
+        node_name: str,
+    ) -> None:
+        """Execute every tool call in the response and append the exchanges.
+
+        Tool failures become ``"Error: ..."`` results fed back to the model,
+        so a broken tool degrades the answer instead of crashing the run.
+        """
+        messages.append(Message(role="assistant", tool_calls=response.tool_calls))
+        tool_map = {t.name: t for t in self.tools}
+
+        for tc in response.tool_calls or []:
+            context.stream(ToolCallEvent(node=node_name, tool=tc.name, arguments=tc.arguments))
+
+            tool = tool_map.get(tc.name)
+            if tool is None:
+                result: Any = f"Error: unknown tool '{tc.name}'"
+            else:
+                try:
+                    result = await tool.invoke(tc.arguments, context)
+                except Exception as exc:
+                    _log.error("[%s] tool '%s' failed: %s", self.role, tc.name, exc)
+                    result = f"Error: {exc}"
+
+            context.stream(ToolResultEvent(node=node_name, tool=tc.name, result=result))
+            messages.append(Message(role="tool", content=str(result), tool_call_id=tc.id))
+
+    async def _final_answer(self, messages: list[Message], user_text: str) -> str:
+        """Ask for a final answer without tools after the iteration cap."""
+        messages.append(
+            Message(
+                role="user",
+                content=(
+                    "You have reached the iteration limit. Based on the "
+                    "information gathered so far, provide your final answer now."
+                ),
+            )
+        )
+        response = await self.llm.chat(messages, tools=None)
+        return response.content or "Unable to complete analysis."
 
     def _finalize_output(self, content: str, user_text: str) -> Any:
         """Parse structured output if a schema is set; record the exchange

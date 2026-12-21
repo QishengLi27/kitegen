@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install
+        run: pip install -e ".[dev,pydantic,psycopg]"
+
+      - name: Ruff (lint + format)
+        run: |
+          ruff check src tests demo
+          ruff format --check src tests demo
+
+      - name: Mypy
+        run: mypy src/kitegen
+
+      - name: Tests with coverage gate
+        # Gate applies to kernel modules only (see docs/coding-standards.md §6.7)
+        run: |
+          pytest --cov=src/kitegen --cov-report=term-missing
+          coverage report --include="src/kitegen/core.py,src/kitegen/graph.py,src/kitegen/agent.py,src/kitegen/tool.py" --fail-under=80

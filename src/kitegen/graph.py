@@ -34,7 +34,6 @@ from kitegen.core import (
     NodeStart,
     NodeTrace,
 )
-from kitegen.core import interrupt as _core_interrupt
 
 if TYPE_CHECKING:
     from kitegen.checkpoint import Checkpointer
@@ -45,19 +44,6 @@ logger = logging.getLogger("kitegen")
 
 NodeFn = Callable[[dict], Awaitable[dict]]
 RouterFn = Callable[[dict], str]
-
-
-async def interrupt(payload: Any = None) -> Any:
-    """Pause the graph and return ``payload`` to the caller.
-
-    Call this inside a node function. The graph stops immediately.
-    Resume with agent.resume(data, thread_id).
-
-    Usage:
-        steward_input = await interrupt({"action": "review", "columns": [...]})
-        # steward_input = {"decision": "approved"}
-    """
-    return await _core_interrupt(payload)
 
 
 async def stream_event(data: Any) -> None:

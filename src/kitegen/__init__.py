@@ -22,8 +22,9 @@ Usage:
 from kitegen.agent import Agent
 from kitegen.capability import capability_catalog
 from kitegen.checkpoint import Checkpointer, MemorySaver, PostgresSaver
-from kitegen.deploy import to_worker
-from kitegen.memory import BufferMemory, Memory
+
+# Backward compatibility: legacy direct LLM helpers
+from kitegen.contrib.llm import ChatResponse, chat, chat_stream, chat_structured
 from kitegen.core import (
     Complete,
     Context,
@@ -47,23 +48,22 @@ from kitegen.core import (
     execute_with_retry,
     interrupt,
 )
+from kitegen.deploy import to_worker
 from kitegen.graph import Graph, stream_event
 from kitegen.llm import (
-    AnthropicAdapter,
     LLM,
+    AnthropicAdapter,
+    LiteLLMAdapter,
     LLMAdapter,
     LLMResponse,
-    LiteLLMAdapter,
     Message,
     OpenAIAdapter,
     ToolCall,
     Usage,
 )
+from kitegen.memory import BufferMemory, Memory
 from kitegen.resilience import CircuitBreaker, CircuitOpenError, TokenTracker
 from kitegen.tool import Tool, tool
-
-# Backward compatibility: legacy direct LLM helpers
-from kitegen.contrib.llm import ChatResponse, chat, chat_stream, chat_structured
 
 __version__ = "0.1.0"
 

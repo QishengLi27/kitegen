@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -48,13 +48,13 @@ def paper_defaults_for_mode(risk_mode: str) -> dict[str, float]:
 class PaperConfig:
     initial_capital: float = 500_000
     check_interval_min: int = 30
-    max_position_pct: float = 0.20      # per-position cap (% of equity)
-    stop_loss_pct: float = 0.08         # forced stop below cost basis
-    t_plus_1: bool = True               # A-shares: buy today, sell tomorrow+
-    fee_rate: float = 0.0003            # commission both ways
+    max_position_pct: float = 0.20  # per-position cap (% of equity)
+    stop_loss_pct: float = 0.08  # forced stop below cost basis
+    t_plus_1: bool = True  # A-shares: buy today, sell tomorrow+
+    fee_rate: float = 0.0003  # commission both ways
     enabled_symbols: list[str] | None = None  # None = real portfolio universe
-    trading_hours_only: bool = True     # skip ticks outside trading hours
-    risk_mode: str = "normal"           # conservative | normal | aggressive
+    trading_hours_only: bool = True  # skip ticks outside trading hours
+    risk_mode: str = "normal"  # conservative | normal | aggressive
 
     def __post_init__(self):
         mode = str(self.risk_mode).lower().strip()
@@ -132,19 +132,19 @@ class PaperPosition:
     symbol: str
     shares: int
     cost_basis: float
-    buy_date: str                       # ISO date, for T+1
+    buy_date: str  # ISO date, for T+1
 
 
 @dataclass
 class PaperTrade:
     id: str
     timestamp: str
-    action: str                         # "buy" | "sell"
+    action: str  # "buy" | "sell"
     symbol: str
     price: float
     shares: int
     reason: str
-    realized_pnl: float | None = None   # sells only
+    realized_pnl: float | None = None  # sells only
 
 
 def _load_json(path: Path, default: Any) -> Any:
@@ -198,23 +198,25 @@ def update_config_from_dict(current: PaperConfig, data: dict) -> PaperConfig:
     """
     requested_mode = str(data.get("risk_mode", current.risk_mode)).lower().strip()
     if requested_mode not in RISK_MODES:
-        raise ValueError(
-            f"risk_mode must be one of: {', '.join(sorted(RISK_MODES))}"
-        )
+        raise ValueError(f"risk_mode must be one of: {', '.join(sorted(RISK_MODES))}")
     mode_changed = requested_mode != current.risk_mode
     profile_defaults = paper_defaults_for_mode(requested_mode)
 
     return PaperConfig(
         initial_capital=float(data.get("initial_capital", current.initial_capital)),
         check_interval_min=int(data.get("check_interval_min", current.check_interval_min)),
-        max_position_pct=float(data.get(
-            "max_position_pct",
-            profile_defaults["max_position_pct"] if mode_changed else current.max_position_pct,
-        )),
-        stop_loss_pct=float(data.get(
-            "stop_loss_pct",
-            profile_defaults["stop_loss_pct"] if mode_changed else current.stop_loss_pct,
-        )),
+        max_position_pct=float(
+            data.get(
+                "max_position_pct",
+                profile_defaults["max_position_pct"] if mode_changed else current.max_position_pct,
+            )
+        ),
+        stop_loss_pct=float(
+            data.get(
+                "stop_loss_pct",
+                profile_defaults["stop_loss_pct"] if mode_changed else current.stop_loss_pct,
+            )
+        ),
         t_plus_1=bool(data.get("t_plus_1", current.t_plus_1)),
         fee_rate=float(data.get("fee_rate", current.fee_rate)),
         enabled_symbols=data.get("enabled_symbols", current.enabled_symbols),
@@ -234,7 +236,7 @@ class PaperAccount:
         self.cash: float = 0.0
         self.positions: dict[str, PaperPosition] = {}
         self.trades: list[PaperTrade] = []
-        self.snapshots: list[dict] = []     # equity curve points
+        self.snapshots: list[dict] = []  # equity curve points
 
     # -- persistence ----------------------------------------------------------
 
@@ -244,21 +246,21 @@ class PaperAccount:
         data = _load_json(DATA_DIR / "account.json", {})
         config = load_config()
         acct.cash = float(data.get("cash", config.initial_capital))
-        acct.positions = {
-            s: PaperPosition(**p)
-            for s, p in data.get("positions", {}).items()
-        }
+        acct.positions = {s: PaperPosition(**p) for s, p in data.get("positions", {}).items()}
         acct.trades = [PaperTrade(**t) for t in data.get("trades", [])]
         acct.snapshots = data.get("snapshots", [])
         return acct
 
     def save(self) -> None:
-        _save_json(DATA_DIR / "account.json", {
-            "cash": self.cash,
-            "positions": {s: asdict(p) for s, p in self.positions.items()},
-            "trades": [asdict(t) for t in self.trades[-500:]],
-            "snapshots": self.snapshots[-1000:],
-        })
+        _save_json(
+            DATA_DIR / "account.json",
+            {
+                "cash": self.cash,
+                "positions": {s: asdict(p) for s, p in self.positions.items()},
+                "trades": [asdict(t) for t in self.trades[-500:]],
+                "snapshots": self.snapshots[-1000:],
+            },
+        )
         # Also mirror the full trade log per spec
         _save_json(DATA_DIR / "trades.json", [asdict(t) for t in self.trades])
 
@@ -278,10 +280,12 @@ class PaperAccount:
         )
 
     def snapshot(self, prices: dict[str, float]) -> None:
-        self.snapshots.append({
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "equity": round(self.equity(prices), 2),
-        })
+        self.snapshots.append(
+            {
+                "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                "equity": round(self.equity(prices), 2),
+            }
+        )
 
     # -- trading ---------------------------------------------------------------
 
@@ -300,26 +304,23 @@ class PaperAccount:
             return False, f"T+1: {symbol} bought today, sellable tomorrow"
         return True, ""
 
-    def buy(self, symbol: str, shares: int, price: float, reason: str,
-            fee_rate: float) -> PaperTrade:
+    def buy(
+        self, symbol: str, shares: int, price: float, reason: str, fee_rate: float
+    ) -> PaperTrade:
         """Simulate a buy. Raises ValueError if cash is insufficient."""
         if shares <= 0:
             raise ValueError("share count must be positive")
         cost = shares * price
         fee = cost * fee_rate
         if cost + fee > self.cash:
-            raise ValueError(
-                f"insufficient cash: need {cost + fee:.2f}, have {self.cash:.2f}"
-            )
+            raise ValueError(f"insufficient cash: need {cost + fee:.2f}, have {self.cash:.2f}")
         self.cash -= cost + fee
 
         pos = self.positions.get(symbol)
         if pos:
             # Average up/down: weighted average cost, keep the OLDEST buy date
             total_shares = pos.shares + shares
-            pos.cost_basis = (
-                pos.cost_basis * pos.shares + price * shares
-            ) / total_shares
+            pos.cost_basis = (pos.cost_basis * pos.shares + price * shares) / total_shares
             pos.shares = total_shares
         else:
             self.positions[symbol] = PaperPosition(
@@ -341,8 +342,16 @@ class PaperAccount:
         self.trades.append(trade)
         return trade
 
-    def sell(self, symbol: str, shares: int, price: float, reason: str,
-             fee_rate: float, t_plus_1: bool, today: date | None = None) -> PaperTrade:
+    def sell(
+        self,
+        symbol: str,
+        shares: int,
+        price: float,
+        reason: str,
+        fee_rate: float,
+        t_plus_1: bool,
+        today: date | None = None,
+    ) -> PaperTrade:
         """Simulate a sell. T+1 is enforced here (A-shares only).
 
         Convention: ``shares <= 0`` means sell the ENTIRE position
@@ -385,4 +394,5 @@ def get_universe(config: PaperConfig) -> list[str]:
     if config.enabled_symbols:
         return [s.upper().strip() for s in config.enabled_symbols if s.strip()]
     from demo.portfolio import load_portfolio
+
     return list(load_portfolio("default").positions.keys())

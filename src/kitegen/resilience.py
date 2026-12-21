@@ -19,8 +19,8 @@ from typing import Any
 
 from kitegen.llm import Usage
 
-
 # ── Token Tracker ──────────────────────────────────────────────────────
+
 
 @dataclass
 class TokenTracker:
@@ -29,13 +29,15 @@ class TokenTracker:
     _records: list[dict] = field(default_factory=list)
 
     def record(self, model: str, usage: Usage) -> None:
-        self._records.append({
-            "model": model,
-            "prompt_tokens": usage.prompt_tokens,
-            "completion_tokens": usage.completion_tokens,
-            "total_tokens": usage.total_tokens,
-            "cost": usage.cost(model),
-        })
+        self._records.append(
+            {
+                "model": model,
+                "prompt_tokens": usage.prompt_tokens,
+                "completion_tokens": usage.completion_tokens,
+                "total_tokens": usage.total_tokens,
+                "cost": usage.cost(model),
+            }
+        )
 
     def total_tokens(self) -> int:
         return sum(r["total_tokens"] for r in self._records)
@@ -79,6 +81,7 @@ class TokenTracker:
 
 # ── Circuit Breaker ─────────────────────────────────────────────────────
 
+
 class CircuitBreaker:
     """Fail-fast pattern: after N consecutive failures, open for T seconds.
 
@@ -119,7 +122,11 @@ class CircuitBreaker:
         """Execute fn. If circuit is open, return fallback() or raise."""
         if self.is_open:
             if fallback:
-                return fallback(*args, **kwargs) if asyncio.iscoroutinefunction(fallback) else fallback(*args, **kwargs)
+                return (
+                    fallback(*args, **kwargs)
+                    if asyncio.iscoroutinefunction(fallback)
+                    else fallback(*args, **kwargs)
+                )
             raise CircuitOpenError(f"Circuit '{self.name}' is open")
 
         try:

@@ -1,8 +1,5 @@
 """Tests for demo.cache — research report caching."""
 
-import json
-from datetime import datetime, timedelta
-
 from demo import cache
 
 
@@ -49,8 +46,6 @@ async def test_cache_concurrent_writers_never_corrupt(monkeypatch, tmp_path):
     import threading
 
     monkeypatch.setattr(cache, "CACHE_DIR", tmp_path)
-
-    errors = []
 
     def writer(thread_id: int) -> None:
         for i in range(25):

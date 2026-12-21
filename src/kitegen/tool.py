@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from dataclasses import dataclass, field
-from typing import Any, Callable, get_origin, get_args
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any, get_args, get_origin
 
-from kitegen.core import Context, Executable, Runnable, execute_with_retry, LLMRetryableError
+from kitegen.core import Context, execute_with_retry
 
 
 @dataclass
@@ -35,6 +36,7 @@ class Tool:
     async def invoke(self, arguments: dict[str, Any], context: Context) -> Any:
         """Call the tool, filtering arguments to only what the function accepts."""
         import logging
+
         _log = logging.getLogger("kitegen.tool")
 
         sig = inspect.signature(self.fn)
@@ -130,8 +132,10 @@ def _extract_param_descriptions(docstring: str | None) -> dict[str, str]:
             in_args = True
             continue
         if in_args:
-            if stripped == "" or stripped.endswith(":") and stripped.lower() not in (
-                "args:", "arguments:", "parameters:"
+            if (
+                stripped == ""
+                or stripped.endswith(":")
+                and stripped.lower() not in ("args:", "arguments:", "parameters:")
             ):
                 # Next section
                 if any(c.isalpha() for c in stripped):

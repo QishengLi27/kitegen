@@ -55,7 +55,9 @@ async def _collect(stream):
 def test_progress_events_emitted_for_tool_calls():
     events = [
         kg.NodeStart(node="research"),
-        kg.ToolCallEvent(node="stock researcher", tool="lookup_stock", arguments={"symbol": "TSLA"}),
+        kg.ToolCallEvent(
+            node="stock researcher", tool="lookup_stock", arguments={"symbol": "TSLA"}
+        ),
         kg.ToolResultEvent(node="stock researcher", tool="lookup_stock", result="price 350"),
         kg.NodeEnd(node="research"),
         kg.Complete(),
@@ -146,7 +148,9 @@ def test_node_error_becomes_error_event():
     lines = _run_stream(stream)
     payloads = list(_parse_sse(lines))
 
-    assert any(p["type"] == "error" and "research: something failed" in p["message"] for p in payloads)
+    assert any(
+        p["type"] == "error" and "research: something failed" in p["message"] for p in payloads
+    )
 
 
 # ── /paper/config: risk_mode handling ────────────────────────────────────────
@@ -175,10 +179,16 @@ def test_paper_config_explicit_values_beat_mode_defaults(monkeypatch, tmp_path):
     monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
     from demo.paper import load_config
 
-    resp = _run_coro(update_paper_config(_FakeRequest({
-        "risk_mode": "aggressive",
-        "max_position_pct": 0.15,
-    })))
+    resp = _run_coro(
+        update_paper_config(
+            _FakeRequest(
+                {
+                    "risk_mode": "aggressive",
+                    "max_position_pct": 0.15,
+                }
+            )
+        )
+    )
     assert resp["status"] == "ok"
 
     saved = load_config()

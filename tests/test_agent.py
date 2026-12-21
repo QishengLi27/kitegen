@@ -1,9 +1,9 @@
 """Tests for kitegen.agent — Agent class with tool-calling loop."""
-import pytest
+
 import kitegen as kg
 
-
 # ── Helpers ────────────────────────────────────────────────────────────────
+
 
 class FakeLLM(kg.LLMAdapter):
     """Fake LLM that returns predefined responses."""
@@ -12,8 +12,9 @@ class FakeLLM(kg.LLMAdapter):
         self.responses = responses
         self.calls: list[tuple] = []
 
-    async def chat(self, messages, tools=None, model=None, temperature=None,
-                   max_tokens=None, **kwargs):
+    async def chat(
+        self, messages, tools=None, model=None, temperature=None, max_tokens=None, **kwargs
+    ):
         self.calls.append((messages, tools))
         if not self.responses:
             return kg.LLMResponse(content="no more responses")
@@ -49,12 +50,16 @@ async def test_agent_without_tools_returns_content():
 
 async def test_agent_with_tools_calls_tool_once():
     """Agent with tools executes a tool call and continues."""
-    llm = FakeLLM([
-        make_response(tool_calls=[
-            kg.ToolCall(id="c1", name="add", arguments={"a": 1, "b": 2}),
-        ]),
-        make_response(content="The sum is 3."),
-    ])
+    llm = FakeLLM(
+        [
+            make_response(
+                tool_calls=[
+                    kg.ToolCall(id="c1", name="add", arguments={"a": 1, "b": 2}),
+                ]
+            ),
+            make_response(content="The sum is 3."),
+        ]
+    )
 
     @kg.tool
     def add(a: int, b: int) -> int:
@@ -76,12 +81,16 @@ async def test_agent_with_tools_calls_tool_once():
 
 async def test_agent_streams_tool_events():
     """Agent emits ToolCallEvent and ToolResultEvent via context.stream()."""
-    llm = FakeLLM([
-        make_response(tool_calls=[
-            kg.ToolCall(id="c1", name="echo", arguments={"text": "hello"}),
-        ]),
-        make_response(content="done"),
-    ])
+    llm = FakeLLM(
+        [
+            make_response(
+                tool_calls=[
+                    kg.ToolCall(id="c1", name="echo", arguments={"text": "hello"}),
+                ]
+            ),
+            make_response(content="done"),
+        ]
+    )
 
     @kg.tool
     def echo(text: str) -> str:
@@ -106,17 +115,22 @@ async def test_agent_streams_tool_events():
 
 async def test_agent_max_iterations_stops_loop():
     """Agent stops after max_iterations even if LLM keeps calling tools."""
-    llm = FakeLLM([
-        make_response(tool_calls=[kg.ToolCall(id=f"c{i}", name="tick", arguments={})])
-        for i in range(20)
-    ])
+    llm = FakeLLM(
+        [
+            make_response(tool_calls=[kg.ToolCall(id=f"c{i}", name="tick", arguments={})])
+            for i in range(20)
+        ]
+    )
 
     @kg.tool
     def tick() -> str:
         return "tock"
 
     agent = kg.Agent(
-        role="clock", goal="tick forever", tools=[tick], llm=llm,
+        role="clock",
+        goal="tick forever",
+        tools=[tick],
+        llm=llm,
         max_iterations=3,
     )
 
@@ -168,12 +182,16 @@ async def test_agent_as_graph_node():
 
 async def test_agent_handles_tool_error():
     """Agent feeds tool errors back to the LLM instead of crashing."""
-    llm = FakeLLM([
-        make_response(tool_calls=[
-            kg.ToolCall(id="c1", name="risky", arguments={}),
-        ]),
-        make_response(content="handled the error"),
-    ])
+    llm = FakeLLM(
+        [
+            make_response(
+                tool_calls=[
+                    kg.ToolCall(id="c1", name="risky", arguments={}),
+                ]
+            ),
+            make_response(content="handled the error"),
+        ]
+    )
 
     @kg.tool
     def risky() -> str:
@@ -187,12 +205,16 @@ async def test_agent_handles_tool_error():
 
 async def test_agent_unknown_tool_reports_error():
     """Agent reports error when LLM calls a tool not in its tool list."""
-    llm = FakeLLM([
-        make_response(tool_calls=[
-            kg.ToolCall(id="c1", name="nonexistent", arguments={}),
-        ]),
-        make_response(content="recovered from unknown tool"),
-    ])
+    llm = FakeLLM(
+        [
+            make_response(
+                tool_calls=[
+                    kg.ToolCall(id="c1", name="nonexistent", arguments={}),
+                ]
+            ),
+            make_response(content="recovered from unknown tool"),
+        ]
+    )
 
     agent = kg.Agent(role="test", goal="test", tools=[], llm=llm)
 

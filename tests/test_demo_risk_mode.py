@@ -6,7 +6,6 @@ Covers the config layer (demo.paper), the numeric tool profiles
 
 import pytest
 
-
 # ── demo.paper: PaperConfig + update helper ──────────────────────────────────
 
 
@@ -65,10 +64,13 @@ def test_update_config_explicit_values_beat_mode_defaults():
     from demo.paper import PaperConfig, update_config_from_dict
 
     current = PaperConfig()
-    updated = update_config_from_dict(current, {
-        "risk_mode": "aggressive",
-        "max_position_pct": 0.15,
-    })
+    updated = update_config_from_dict(
+        current,
+        {
+            "risk_mode": "aggressive",
+            "max_position_pct": 0.15,
+        },
+    )
 
     # Explicit value wins; the other derived field follows the profile
     assert updated.max_position_pct == 0.15
@@ -142,10 +144,7 @@ def test_risk_profiles_ordering():
         <= RISK_PROFILES["conservative"]["rsi_bull"]
     )
     # Aggressive uses wider stops and farther targets
-    assert (
-        RISK_PROFILES["aggressive"]["atr_stop_mult"]
-        >= RISK_PROFILES["normal"]["atr_stop_mult"]
-    )
+    assert RISK_PROFILES["aggressive"]["atr_stop_mult"] >= RISK_PROFILES["normal"]["atr_stop_mult"]
     assert (
         RISK_PROFILES["aggressive"]["atr_tp_mult"]
         > RISK_PROFILES["normal"]["atr_tp_mult"]
@@ -210,8 +209,7 @@ def test_make_agents_personalities_differ_by_mode():
     from demo.agents import make_agents
 
     personalities = {
-        mode: make_agents(mode)[0].personality
-        for mode in ("conservative", "normal", "aggressive")
+        mode: make_agents(mode)[0].personality for mode in ("conservative", "normal", "aggressive")
     }
     assert len(set(personalities.values())) == 3
 

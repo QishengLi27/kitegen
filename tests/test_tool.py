@@ -1,4 +1,5 @@
 """Tests for kitegen.tool — Tool metadata (capability annotation)."""
+
 import kitegen as kg
 
 

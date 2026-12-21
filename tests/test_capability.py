@@ -4,6 +4,7 @@ The catalog is a prompt artifact: compact text injected into plan-node
 prompts so the planner knows what capabilities exist, what they cost,
 and which ones write state.
 """
+
 import kitegen as kg
 from kitegen.capability import capability_catalog
 

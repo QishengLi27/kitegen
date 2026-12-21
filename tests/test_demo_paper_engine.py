@@ -26,6 +26,7 @@ def isolated(tmp_path, monkeypatch):
     # Explicit universe — otherwise get_universe falls back to the real
     # portfolio on disk, which tests must never depend on
     from demo.paper import PaperConfig, save_config
+
     save_config(PaperConfig(enabled_symbols=["TEST"]))
     return monkeypatch
 
@@ -65,16 +66,20 @@ def test_forced_stop_loss_liquidates_position(isolated, monkeypatch):
     acct = PaperAccount()
     acct.cash = 0
     acct.positions["TEST"] = PaperPosition(
-        symbol="TEST", shares=100, cost_basis=100.0,
+        symbol="TEST",
+        shares=100,
+        cost_basis=100.0,
         buy_date="2026-08-10",  # long ago — T+1 allows selling
     )
     acct.save()
 
     from demo.paper_engine import TradeDecisions
+
     _set_decisions(monkeypatch, TradeDecisions(decisions=[]))
     _set_prices(monkeypatch, {"TEST": {"price": 80.0, "chg": 0.0}})  # < 100*(1-0.08)
 
     from demo.paper_engine import paper_tick
+
     summary = asyncio.run(paper_tick(force=True))
 
     assert summary["status"] == "ok"
@@ -94,12 +99,19 @@ def test_zero_price_decision_is_blocked(isolated, monkeypatch):
     acct.save()
 
     from demo.paper_engine import TradeDecision, TradeDecisions
-    _set_decisions(monkeypatch, TradeDecisions(decisions=[
-        TradeDecision(symbol="TEST", action="buy", shares=100, reason="test"),
-    ]))
+
+    _set_decisions(
+        monkeypatch,
+        TradeDecisions(
+            decisions=[
+                TradeDecision(symbol="TEST", action="buy", shares=100, reason="test"),
+            ]
+        ),
+    )
     _set_prices(monkeypatch, {"TEST": {"price": 0.0, "chg": 0.0}})
 
     from demo.paper_engine import paper_tick
+
     summary = asyncio.run(paper_tick(force=True))
 
     assert summary["status"] == "ok"
@@ -114,6 +126,7 @@ def test_research_cache_miss_generates_and_caches(isolated, monkeypatch):
     acct.save()
 
     from demo.paper_engine import TradeDecisions
+
     _set_decisions(monkeypatch, TradeDecisions(decisions=[]))
     _set_prices(monkeypatch, {"TEST": {"price": 10.0, "chg": 0.0}})
 
@@ -134,11 +147,12 @@ def test_research_cache_miss_generates_and_caches(isolated, monkeypatch):
     )
 
     from demo.paper_engine import paper_tick
+
     summary = asyncio.run(paper_tick(force=True))
 
     assert summary["status"] == "ok"
-    assert len(generated_inputs) == 1           # researcher ran
-    assert "TEST" in generated_inputs[0]        # asked about the right symbol
+    assert len(generated_inputs) == 1  # researcher ran
+    assert "TEST" in generated_inputs[0]  # asked about the right symbol
     assert cached_reports == [("TEST", "fresh research: bullish regime, support 9.5")]
 
 
@@ -149,12 +163,19 @@ def test_market_closed_blocks_decision(isolated, monkeypatch):
     acct.save()
 
     from demo.paper import PaperConfig, save_config
+
     save_config(PaperConfig(enabled_symbols=["000725.SZ"]))
 
     from demo.paper_engine import TradeDecision, TradeDecisions
-    _set_decisions(monkeypatch, TradeDecisions(decisions=[
-        TradeDecision(symbol="000725.SZ", action="buy", shares=100, reason="test"),
-    ]))
+
+    _set_decisions(
+        monkeypatch,
+        TradeDecisions(
+            decisions=[
+                TradeDecision(symbol="000725.SZ", action="buy", shares=100, reason="test"),
+            ]
+        ),
+    )
     _set_prices(monkeypatch, {"000725.SZ": {"price": 6.08, "chg": 0.0}})
     monkeypatch.setattr(
         "demo.paper_engine.is_symbol_tradable",
@@ -162,6 +183,7 @@ def test_market_closed_blocks_decision(isolated, monkeypatch):
     )
 
     from demo.paper_engine import paper_tick
+
     summary = asyncio.run(paper_tick(force=True))
 
     assert summary["executed"] == []
@@ -179,6 +201,7 @@ def test_universe_aware_hours_skip(isolated, monkeypatch):
     acct.save()
 
     from demo.paper import PaperConfig, save_config
+
     save_config(PaperConfig(enabled_symbols=["000725.SZ"]))
 
     # Global gate passes (some market open), but the symbol's market is closed
@@ -201,6 +224,7 @@ def test_universe_aware_hours_skip(isolated, monkeypatch):
     monkeypatch.setattr("demo.paper_engine._fetch_all", fake_fetch)
 
     from demo.paper_engine import paper_tick
+
     summary = asyncio.run(paper_tick(force=False))
 
     assert summary["status"] == "skipped"

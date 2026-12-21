@@ -5,6 +5,7 @@ The annotation table is the contract consumed by the capability catalog
 must be marked side_effect=True so plan-time filtering can keep mutations
 out of read-only analysis nodes.
 """
+
 from demo import agents, tools
 
 ALL_TOOLS = [

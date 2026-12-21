@@ -7,7 +7,7 @@ holdings, cost basis, and targets.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -35,9 +35,7 @@ class Portfolio:
 
     def equity(self, prices: dict[str, float]) -> float:
         """Total portfolio value at current prices."""
-        position_value = sum(
-            p.shares * prices.get(p.symbol, 0.0) for p in self.positions.values()
-        )
+        position_value = sum(p.shares * prices.get(p.symbol, 0.0) for p in self.positions.values())
         return self.cash + position_value
 
     def position_pnl(self, symbol: str, price: float) -> dict[str, Any]:
@@ -62,7 +60,7 @@ class Portfolio:
         """Return P&L metrics for all positions."""
         result = {}
         total_equity = self.equity(prices)
-        for symbol, pos in self.positions.items():
+        for symbol in self.positions:
             price = prices.get(symbol, 0.0)
             pnl = self.position_pnl(symbol, price)
             if total_equity:
@@ -119,9 +117,7 @@ def save_portfolio(portfolio: Portfolio, portfolio_id: str = "default") -> None:
     data = {
         "cash": portfolio.cash,
         "currency": portfolio.currency,
-        "positions": {
-            symbol: _position_to_dict(p) for symbol, p in portfolio.positions.items()
-        },
+        "positions": {symbol: _position_to_dict(p) for symbol, p in portfolio.positions.items()},
     }
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
@@ -139,8 +135,7 @@ def load_portfolio(portfolio_id: str = "default") -> Portfolio:
         cash=float(data.get("cash", 0.0)),
         currency=data.get("currency", "USD"),
         positions={
-            symbol: _position_from_dict(p)
-            for symbol, p in data.get("positions", {}).items()
+            symbol: _position_from_dict(p) for symbol, p in data.get("positions", {}).items()
         },
     )
 
@@ -156,8 +151,12 @@ def ensure_sample_portfolio(portfolio_id: str = "default") -> Portfolio:
         positions={
             "AAPL": Position(symbol="AAPL", shares=20.0, cost_basis=185.0, target_allocation=0.15),
             "NVDA": Position(symbol="NVDA", shares=15.0, cost_basis=125.0, target_allocation=0.20),
-            "0700.HK": Position(symbol="0700.HK", shares=200.0, cost_basis=380.0, target_allocation=0.10),
-            "600519.SS": Position(symbol="600519.SS", shares=5.0, cost_basis=1700.0, target_allocation=0.10),
+            "0700.HK": Position(
+                symbol="0700.HK", shares=200.0, cost_basis=380.0, target_allocation=0.10
+            ),
+            "600519.SS": Position(
+                symbol="600519.SS", shares=5.0, cost_basis=1700.0, target_allocation=0.10
+            ),
         },
     )
     save_portfolio(portfolio, portfolio_id)

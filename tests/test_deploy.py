@@ -1,6 +1,7 @@
 """Tests for kitegen.deploy — to_worker scheduling."""
 
 import asyncio
+import contextlib
 
 import kitegen as kg
 
@@ -45,10 +46,8 @@ async def test_to_worker_cancellation():
     worker = asyncio.create_task(kg.to_worker(task, interval=3600))
     await asyncio.sleep(0.05)
     worker.cancel()
-    try:
+    with contextlib.suppress(asyncio.CancelledError):
         await worker
-    except asyncio.CancelledError:
-        pass
     # Ran at least once (immediately on start), then cancelled
     assert len(calls) >= 1
 
@@ -72,9 +71,7 @@ async def test_to_worker_callable_interval():
     def interval():
         return 10.0 if len(calls) == 0 else 0.01
 
-    await asyncio.wait_for(
-        kg.to_worker(task, interval=interval, stop_event=stop), timeout=5
-    )
+    await asyncio.wait_for(kg.to_worker(task, interval=interval, stop_event=stop), timeout=5)
     assert len(calls) >= 3
 
 
@@ -94,13 +91,9 @@ async def test_to_worker_interval_callable_failure_falls_back():
     # First run happens immediately; then the broken interval is hit,
     # the fallback (300s) is logged, but the stop_event fires on the
     # second run — cancel instead of waiting 300s
-    worker = asyncio.create_task(
-        kg.to_worker(task, interval=broken_interval, stop_event=stop)
-    )
+    worker = asyncio.create_task(kg.to_worker(task, interval=broken_interval, stop_event=stop))
     await asyncio.sleep(0.1)
     worker.cancel()
-    try:
+    with contextlib.suppress(asyncio.CancelledError):
         await worker
-    except asyncio.CancelledError:
-        pass
     assert len(calls) >= 1  # the task ran before the interval broke

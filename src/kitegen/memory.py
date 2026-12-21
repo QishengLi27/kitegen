@@ -57,7 +57,7 @@ class BufferMemory:
     def add(self, role: str, content: str) -> None:
         self._messages.append(Message(role=role, content=content))
         if len(self._messages) > self.size:
-            self._messages = self._messages[-self.size:]
+            self._messages = self._messages[-self.size :]
 
     def get(self) -> list[Message]:
         return list(self._messages)

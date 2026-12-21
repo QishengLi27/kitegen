@@ -37,17 +37,17 @@ ALERTS_FILE = DATA_DIR / "alerts.json"
 STATE_FILE = DATA_DIR / "monitor_state.json"
 
 # Config (env var overridable)
-MOVE_THRESHOLD = float(os.getenv("MONITOR_MOVE_THRESHOLD", "5"))   # daily move %
-CHECK_INTERVAL = float(os.getenv("MONITOR_INTERVAL", "300"))       # check interval seconds
-BRIEFING_TIME = os.getenv("MONITOR_BRIEFING_TIME", "08:50")        # briefing time
-WEBHOOK_URL = os.getenv("WEBHOOK_URL", "")                         # notification webhook
+MOVE_THRESHOLD = float(os.getenv("MONITOR_MOVE_THRESHOLD", "5"))  # daily move %
+CHECK_INTERVAL = float(os.getenv("MONITOR_INTERVAL", "300"))  # check interval seconds
+BRIEFING_TIME = os.getenv("MONITOR_BRIEFING_TIME", "08:50")  # briefing time
+WEBHOOK_URL = os.getenv("WEBHOOK_URL", "")  # notification webhook
 
 
 @dataclass
 class Alert:
     id: str
     timestamp: str
-    kind: str          # stop_loss | take_profit | price_move | briefing
+    kind: str  # stop_loss | take_profit | price_move | briefing
     symbol: str
     price: float
     message: str
@@ -135,7 +135,7 @@ def _fetch_all(symbols: list[str], timeout: float = 15.0) -> dict[str, dict | No
     return results
 
 
-def check_alerts(portfolio_id: str = "default") -> list[Alert]:
+def check_alerts(portfolio_id: str = "default") -> list[Alert]:  # noqa: C901 — split candidate
     """Check all alert conditions across the portfolio. Returns newly triggered alerts."""
     portfolio = load_portfolio(portfolio_id)
     state = _get_state()
@@ -157,18 +157,20 @@ def check_alerts(portfolio_id: str = "default") -> list[Alert]:
             key = f"{symbol}:stop_loss"
             if _armed(state, key):
                 pnl_pct = round((price - pos.cost_basis) / pos.cost_basis * 100, 1)
-                new_alerts.append(Alert(
-                    id=uuid.uuid4().hex[:10],
-                    timestamp=now,
-                    kind="stop_loss",
-                    symbol=symbol,
-                    price=price,
-                    message=(
-                        f"STOP LOSS TRIGGERED: {symbol} at {price}, below stop {pos.stop_loss}.\n"
-                        f"Position: {pos.shares} shares @ {pos.cost_basis} cost, {pnl_pct}% unrealized.\n"
-                        f"Action: sell per plan."
-                    ),
-                ))
+                new_alerts.append(
+                    Alert(
+                        id=uuid.uuid4().hex[:10],
+                        timestamp=now,
+                        kind="stop_loss",
+                        symbol=symbol,
+                        price=price,
+                        message=(
+                            f"STOP LOSS TRIGGERED: {symbol} at {price}, below stop {pos.stop_loss}.\n"
+                            f"Position: {pos.shares} shares @ {pos.cost_basis} cost, {pnl_pct}% unrealized.\n"
+                            f"Action: sell per plan."
+                        ),
+                    )
+                )
             state[key] = True
         elif pos.stop_loss:
             state[f"{symbol}:stop_loss"] = False  # condition cleared, re-arm
@@ -178,18 +180,20 @@ def check_alerts(portfolio_id: str = "default") -> list[Alert]:
             key = f"{symbol}:take_profit"
             if _armed(state, key):
                 pnl_pct = round((price - pos.cost_basis) / pos.cost_basis * 100, 1)
-                new_alerts.append(Alert(
-                    id=uuid.uuid4().hex[:10],
-                    timestamp=now,
-                    kind="take_profit",
-                    symbol=symbol,
-                    price=price,
-                    message=(
-                        f"TAKE PROFIT HIT: {symbol} at {price}, target {pos.take_profit}.\n"
-                        f"Position: {pos.shares} shares, +{pnl_pct}% unrealized.\n"
-                        f"Action: take profit or trail the stop higher."
-                    ),
-                ))
+                new_alerts.append(
+                    Alert(
+                        id=uuid.uuid4().hex[:10],
+                        timestamp=now,
+                        kind="take_profit",
+                        symbol=symbol,
+                        price=price,
+                        message=(
+                            f"TAKE PROFIT HIT: {symbol} at {price}, target {pos.take_profit}.\n"
+                            f"Position: {pos.shares} shares, +{pnl_pct}% unrealized.\n"
+                            f"Action: take profit or trail the stop higher."
+                        ),
+                    )
+                )
             state[key] = True
         elif pos.take_profit:
             state[f"{symbol}:take_profit"] = False
@@ -199,17 +203,19 @@ def check_alerts(portfolio_id: str = "default") -> list[Alert]:
             key = f"{symbol}:move"
             if _armed(state, key):
                 direction = "up" if chg > 0 else "down"
-                new_alerts.append(Alert(
-                    id=uuid.uuid4().hex[:10],
-                    timestamp=now,
-                    kind="price_move",
-                    symbol=symbol,
-                    price=price,
-                    message=(
-                        f"BIG MOVE: {symbol} {direction} {abs(chg)}% today (price {price}).\n"
-                        f"Review position sizing and stop levels."
-                    ),
-                ))
+                new_alerts.append(
+                    Alert(
+                        id=uuid.uuid4().hex[:10],
+                        timestamp=now,
+                        kind="price_move",
+                        symbol=symbol,
+                        price=price,
+                        message=(
+                            f"BIG MOVE: {symbol} {direction} {abs(chg)}% today (price {price}).\n"
+                            f"Review position sizing and stop levels."
+                        ),
+                    )
+                )
             state[key] = True
         else:
             state[f"{symbol}:move"] = False
@@ -246,14 +252,16 @@ async def generate_briefing(force: bool = False) -> Alert | None:
         from demo.agents import portfolio_analyst
 
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        result = await portfolio_analyst.run({
-            "input": (
-                "Generate today's market briefing: list all my positions with "
-                "latest price, key support/resistance levels, and points to watch "
-                "today (including any stop-loss/take-profit levels already set). "
-                "Keep it concise, use tables."
-            ),
-        })
+        result = await portfolio_analyst.run(
+            {
+                "input": (
+                    "Generate today's market briefing: list all my positions with "
+                    "latest price, key support/resistance levels, and points to watch "
+                    "today (including any stop-loss/take-profit levels already set). "
+                    "Keep it concise, use tables."
+                ),
+            }
+        )
 
         alert = Alert(
             id=uuid.uuid4().hex[:10],
@@ -294,6 +302,8 @@ async def start_monitor() -> None:
     """Start the monitoring worker (called by backend on startup)."""
     logger.info(
         "[monitor] starting — interval=%ss, move_threshold=%s%%, briefing=%s",
-        CHECK_INTERVAL, MOVE_THRESHOLD, BRIEFING_TIME,
+        CHECK_INTERVAL,
+        MOVE_THRESHOLD,
+        BRIEFING_TIME,
     )
     await kg.to_worker(_monitor_tick, interval=CHECK_INTERVAL)

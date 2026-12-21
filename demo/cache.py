@@ -65,9 +65,7 @@ def cache_research(symbol: str, report: str) -> None:
         }
         path = _cache_path(symbol)
         tmp = path.with_suffix(path.suffix + ".tmp")
-        tmp.write_text(
-            json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        tmp.write_text(json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, path)
 
 

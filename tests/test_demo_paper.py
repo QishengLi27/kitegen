@@ -1,11 +1,10 @@
 """Tests for demo.paper — virtual account, T+1, config."""
 
-import json
 from datetime import date
 
 import pytest
 
-from demo.paper import PaperAccount, PaperConfig, PaperPosition
+from demo.paper import PaperAccount, PaperConfig
 
 
 def _fresh_account(cash=100_000.0) -> PaperAccount:
@@ -45,8 +44,7 @@ def test_sell_computes_realized_pnl():
     acct = _fresh_account()
     acct.buy("AAPL", 100, 150.0, "buy", fee_rate=0.0)
     tomorrow = date.today() + __import__("datetime").timedelta(days=1)
-    t = acct.sell("AAPL", 100, 180.0, "sell", fee_rate=0.0,
-                  t_plus_1=True, today=tomorrow)
+    t = acct.sell("AAPL", 100, 180.0, "sell", fee_rate=0.0, t_plus_1=True, today=tomorrow)
 
     assert t.realized_pnl == 3000.0
     assert "AAPL" not in acct.positions
@@ -61,12 +59,20 @@ def test_t_plus_1_blocks_same_day_sell_for_a_shares():
 
     today = date.today()
     with pytest.raises(ValueError, match="T\\+1"):
-        acct.sell("600519.SS", 10, 1400.0, "sell", fee_rate=0.0,
-                  t_plus_1=True, today=today)  # same day
+        acct.sell(
+            "600519.SS", 10, 1400.0, "sell", fee_rate=0.0, t_plus_1=True, today=today
+        )  # same day
 
     # Next day works
-    t = acct.sell("600519.SS", 10, 1400.0, "sell", fee_rate=0.0,
-                  t_plus_1=True, today=today + datetime.timedelta(days=1))
+    t = acct.sell(
+        "600519.SS",
+        10,
+        1400.0,
+        "sell",
+        fee_rate=0.0,
+        t_plus_1=True,
+        today=today + datetime.timedelta(days=1),
+    )
     assert t.realized_pnl == 1000.0
 
 
@@ -75,16 +81,14 @@ def test_t_plus_1_does_not_apply_to_us_stocks():
     acct.buy("AAPL", 10, 150.0, "buy", fee_rate=0.0)
 
     # Same-day sell of a US stock is allowed even with T+1 enabled
-    t = acct.sell("AAPL", 10, 160.0, "sell", fee_rate=0.0,
-                  t_plus_1=True, today=date.today())
+    t = acct.sell("AAPL", 10, 160.0, "sell", fee_rate=0.0, t_plus_1=True, today=date.today())
     assert t.realized_pnl == 100.0
 
 
 def test_sell_clamps_to_held_quantity():
     acct = _fresh_account()
     acct.buy("AAPL", 10, 150.0, "buy", fee_rate=0.0)
-    t = acct.sell("AAPL", 999, 160.0, "sell all", fee_rate=0.0,
-                  t_plus_1=False, today=date.today())
+    t = acct.sell("AAPL", 999, 160.0, "sell all", fee_rate=0.0, t_plus_1=False, today=date.today())
     assert t.shares == 10
     assert "AAPL" not in acct.positions
 
@@ -93,8 +97,7 @@ def test_sell_zero_means_entire_position():
     """shares <= 0 sells the whole position (agent convention)."""
     acct = _fresh_account()
     acct.buy("AAPL", 10, 150.0, "buy", fee_rate=0.0)
-    t = acct.sell("AAPL", 0, 160.0, "sell all", fee_rate=0.0,
-                  t_plus_1=False, today=date.today())
+    t = acct.sell("AAPL", 0, 160.0, "sell all", fee_rate=0.0, t_plus_1=False, today=date.today())
     assert t.shares == 10
     assert "AAPL" not in acct.positions
 
@@ -102,9 +105,14 @@ def test_sell_zero_means_entire_position():
 def test_config_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
 
-    config = PaperConfig(initial_capital=123_456, check_interval_min=5,
-                         t_plus_1=False, enabled_symbols=["AAPL", "0700.HK"])
-    from demo.paper import save_config, load_config
+    config = PaperConfig(
+        initial_capital=123_456,
+        check_interval_min=5,
+        t_plus_1=False,
+        enabled_symbols=["AAPL", "0700.HK"],
+    )
+    from demo.paper import load_config, save_config
+
     save_config(config)
 
     loaded = load_config()
@@ -138,13 +146,13 @@ def test_trading_time_sessions():
     from demo.paper import is_trading_time
 
     # 2026-08-17 is a Monday
-    in_session, _ = is_trading_time(datetime(2026, 8, 17, 10, 0))   # A-share morning
+    in_session, _ = is_trading_time(datetime(2026, 8, 17, 10, 0))  # A-share morning
     assert in_session is True
     in_session, _ = is_trading_time(datetime(2026, 8, 17, 14, 30))  # A-share afternoon
     assert in_session is True
-    in_session, _ = is_trading_time(datetime(2026, 8, 17, 22, 0))   # US evening
+    in_session, _ = is_trading_time(datetime(2026, 8, 17, 22, 0))  # US evening
     assert in_session is True
-    in_session, _ = is_trading_time(datetime(2026, 8, 18, 2, 0))    # US overnight
+    in_session, _ = is_trading_time(datetime(2026, 8, 18, 2, 0))  # US overnight
     assert in_session is True
 
 
@@ -175,11 +183,11 @@ def test_trading_time_session_boundaries():
 
     from demo.paper import is_trading_time
 
-    in_session, _ = is_trading_time(datetime(2026, 8, 17, 9, 30))   # open
+    in_session, _ = is_trading_time(datetime(2026, 8, 17, 9, 30))  # open
     assert in_session is True
-    in_session, _ = is_trading_time(datetime(2026, 8, 17, 12, 0))   # close (inclusive)
+    in_session, _ = is_trading_time(datetime(2026, 8, 17, 12, 0))  # close (inclusive)
     assert in_session is True
-    in_session, _ = is_trading_time(datetime(2026, 8, 17, 12, 1))   # lunch break
+    in_session, _ = is_trading_time(datetime(2026, 8, 17, 12, 1))  # lunch break
     assert in_session is False
 
 

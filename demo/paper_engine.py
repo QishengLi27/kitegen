@@ -15,9 +15,9 @@ BufferMemory (F6) so it remembers its own prior decisions across ticks.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from datetime import date
-from typing import Any
 
 import kitegen as kg
 from demo.agents import RISK_MODE_INSTRUCTIONS, _get_llm, market_researcher
@@ -25,7 +25,6 @@ from demo.cache import cache_research, get_cached_research
 from demo.monitor import _fetch_all
 from demo.paper import (
     PaperAccount,
-    PaperConfig,
     get_universe,
     is_symbol_tradable,
     is_trading_time,
@@ -94,8 +93,8 @@ paper_trader = kg.Agent(
     tools=[],  # data is precomputed and injected; decisions only
     llm=_get_llm(),
     max_iterations=1,
-    output_schema=TradeDecisions,          # F7: machine-typed decisions
-    memory=kg.BufferMemory(size=6),        # F6: remembers the last 3 ticks
+    output_schema=TradeDecisions,  # F7: machine-typed decisions
+    memory=kg.BufferMemory(size=6),  # F6: remembers the last 3 ticks
 )
 
 
@@ -120,19 +119,20 @@ async def _ensure_research(prices: dict[str, float]) -> dict[str, str]:
             logger.info("[paper] research cache hit for %s (%s)", symbol, cached["generated_at"])
         else:
             try:
-                result = await market_researcher.execute({
-                    "input": (
-                        f"Analyze {symbol} for a trading decision. Cover: "
-                        f"trend regime (bull/bear/range), key support/resistance "
-                        f"levels, and the main risks. Be concise — 250 words max."
-                    ),
-                })
+                result = await market_researcher.execute(
+                    {
+                        "input": (
+                            f"Analyze {symbol} for a trading decision. Cover: "
+                            f"trend regime (bull/bear/range), key support/resistance "
+                            f"levels, and the main risks. Be concise — 250 words max."
+                        ),
+                    }
+                )
                 report = result.get("output", "")
                 if report:
-                    try:
+                    # cache is best-effort
+                    with contextlib.suppress(OSError):
                         cache_research(symbol, report)
-                    except OSError:
-                        pass  # cache is best-effort
                 else:
                     report = "(research unavailable)"
                 logger.info("[paper] generated research for %s (%d chars)", symbol, len(report))
@@ -140,9 +140,8 @@ async def _ensure_research(prices: dict[str, float]) -> dict[str, str]:
                 logger.warning("[paper] research failed for %s: %s", symbol, e)
                 report = "(research unavailable)"
 
-        digests[symbol] = (
-            report[:RESEARCH_DIGEST_CHARS]
-            + ("…" if len(report) > RESEARCH_DIGEST_CHARS else "")
+        digests[symbol] = report[:RESEARCH_DIGEST_CHARS] + (
+            "…" if len(report) > RESEARCH_DIGEST_CHARS else ""
         )
     return digests
 
@@ -167,7 +166,7 @@ async def paper_tick(force: bool = False) -> dict:
         return await _paper_tick_locked(force)
 
 
-async def _paper_tick_locked(force: bool = False) -> dict:
+async def _paper_tick_locked(force: bool = False) -> dict:  # noqa: C901 — split candidate
     config = load_config()
     # The configured risk mode drives both the deterministic tools
     # (compute_signal thresholds) and the decision prompt this tick.
@@ -187,9 +186,7 @@ async def _paper_tick_locked(force: bool = False) -> dict:
         tradability = {s: is_symbol_tradable(s) for s in universe}
         tradable_symbols = [s for s, (ok, _) in tradability.items() if ok]
         if universe and not tradable_symbols:
-            closed = ", ".join(
-                f"{s} ({tradability[s][1]})" for s in universe
-            )
+            closed = ", ".join(f"{s} ({tradability[s][1]})" for s in universe)
             logger.info("[paper] tick skipped: all universe symbols closed — %s", closed)
             return {"status": "skipped", "reason": f"all symbols' markets closed: {closed}"}
 
@@ -217,10 +214,13 @@ async def _paper_tick_locked(force: bool = False) -> dict:
     reports = await _ensure_research(prices)
 
     # 3. Account state for the prompt
-    positions_text = "\n".join(
-        f"- {s}: {p.shares} shares @ {p.cost_basis} (bought {p.buy_date})"
-        for s, p in account.positions.items()
-    ) or "(no positions)"
+    positions_text = (
+        "\n".join(
+            f"- {s}: {p.shares} shares @ {p.cost_basis} (bought {p.buy_date})"
+            for s, p in account.positions.items()
+        )
+        or "(no positions)"
+    )
     equity = account.equity(prices)
 
     prompt = (
@@ -231,10 +231,7 @@ async def _paper_tick_locked(force: bool = False) -> dict:
         f"Trading style for this tick: "
         f"{RISK_MODE_INSTRUCTIONS.get(config.risk_mode, RISK_MODE_INSTRUCTIONS['normal'])}\n\n"
         f"Signals and research for this tick:\n"
-        + "\n\n".join(
-            f"{s}:\n{signals[s]}\nResearch: {reports[s]}"
-            for s in signals
-        )
+        + "\n\n".join(f"{s}:\n{signals[s]}\nResearch: {reports[s]}" for s in signals)
         + "\n\nOutput your decisions as strict JSON."
     )
 
@@ -287,8 +284,7 @@ async def _paper_tick_locked(force: bool = False) -> dict:
                 # Position cap: value after buy <= max_position_pct * equity
                 cap_value = config.max_position_pct * equity
                 current_value = (
-                    account.positions[symbol].shares * price
-                    if symbol in account.positions else 0.0
+                    account.positions[symbol].shares * price if symbol in account.positions else 0.0
                 )
                 if shares <= 0:
                     blocked.append({"symbol": symbol, "reason": "invalid share count"})
@@ -298,18 +294,25 @@ async def _paper_tick_locked(force: bool = False) -> dict:
                 allowed = int((cap_value - current_value) / price)
                 shares = min(shares, allowed)
                 if shares <= 0:
-                    blocked.append({
-                        "symbol": symbol,
-                        "reason": f"position cap {config.max_position_pct:.0%} or cash limit",
-                    })
+                    blocked.append(
+                        {
+                            "symbol": symbol,
+                            "reason": f"position cap {config.max_position_pct:.0%} or cash limit",
+                        }
+                    )
                     continue
                 trade = account.buy(symbol, shares, price, reason, config.fee_rate)
                 executed.append(trade)
 
             elif action == "sell":
                 trade = account.sell(
-                    symbol, shares, price, reason, config.fee_rate,
-                    t_plus_1=config.t_plus_1, today=today,
+                    symbol,
+                    shares,
+                    price,
+                    reason,
+                    config.fee_rate,
+                    t_plus_1=config.t_plus_1,
+                    today=today,
                 )
                 executed.append(trade)
 
@@ -335,10 +338,14 @@ async def _paper_tick_locked(force: bool = False) -> dict:
         if price <= pos.cost_basis * (1 - config.stop_loss_pct):
             try:
                 trade = account.sell(
-                    symbol, 0, price,
+                    symbol,
+                    0,
+                    price,
                     f"forced stop-loss: price {price} below "
                     f"{pos.cost_basis * (1 - config.stop_loss_pct):.2f}",
-                    config.fee_rate, t_plus_1=config.t_plus_1, today=today,
+                    config.fee_rate,
+                    t_plus_1=config.t_plus_1,
+                    today=today,
                 )
                 executed.append(trade)
             except ValueError as e:
@@ -350,9 +357,17 @@ async def _paper_tick_locked(force: bool = False) -> dict:
 
     return {
         "status": "ok",
-        "executed": [{"action": t.action, "symbol": t.symbol,
-                      "shares": t.shares, "price": t.price,
-                      "pnl": t.realized_pnl, "reason": t.reason} for t in executed],
+        "executed": [
+            {
+                "action": t.action,
+                "symbol": t.symbol,
+                "shares": t.shares,
+                "price": t.price,
+                "pnl": t.realized_pnl,
+                "reason": t.reason,
+            }
+            for t in executed
+        ],
         "blocked": blocked,
         "equity": round(equity, 2),
         "cash": round(account.cash, 2),
@@ -391,6 +406,7 @@ async def start_paper_trader() -> None:
     on to_worker) — changing check_interval_min in the UI takes effect
     without restarting the server.
     """
+
     async def _loop_tick() -> None:
         summary = await paper_tick()
         # Log EVERY tick — a hold decision is a result, not silence
@@ -412,8 +428,11 @@ async def start_paper_trader() -> None:
 
     config = load_config()
     rebuild_trader_memory()  # survive restarts: memory ← trades.json
-    logger.info("[paper] paper trader starting — interval=%smin, capital=%s",
-                config.check_interval_min, config.initial_capital)
+    logger.info(
+        "[paper] paper trader starting — interval=%smin, capital=%s",
+        config.check_interval_min,
+        config.initial_capital,
+    )
     await kg.to_worker(
         _loop_tick,
         interval=lambda: load_config().check_interval_min * 60,

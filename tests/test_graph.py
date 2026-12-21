@@ -27,6 +27,7 @@ async def test_basic_graph():
 
 async def test_checkpoint_restore():
     """Checkpoint state merges with new state: new keys win, saved keys persist."""
+
     async def a(state):
         state["a"] = True
         return state
@@ -156,6 +157,7 @@ async def test_sync_node_auto_wrap():
 
 async def test_invoke_stream_basic():
     """invoke_stream yields NodeStart, NodeEnd, Complete in order."""
+
     async def a(state):
         state["a"] = 1
         return state
@@ -185,6 +187,7 @@ async def test_invoke_stream_basic():
 
 async def test_invoke_stream_custom_events():
     """stream_event() inside a node yields Custom events."""
+
     async def generate(state):
         await kg.stream_event({"type": "token", "content": "Hello"})
         await kg.stream_event({"type": "token", "content": " World"})
@@ -208,6 +211,7 @@ async def test_invoke_stream_custom_events():
 
 async def test_invoke_stream_interrupt_and_resume():
     """Interrupt yields an Interrupt event; resume_stream continues."""
+
     async def review(state):
         resume = state.get("_resume_data")
         if resume is not None:
@@ -243,12 +247,13 @@ async def test_invoke_stream_interrupt_and_resume():
         events.append(type(event).__name__)
 
     assert "NodeStart" in events  # review re-runs
-    assert "NodeEnd" in events    # review completes
-    assert "Complete" in events   # graph finishes
+    assert "NodeEnd" in events  # review completes
+    assert "Complete" in events  # graph finishes
 
 
 async def test_invoke_stream_node_error():
     """NodeError is yielded when a node raises an unhandled exception."""
+
     async def bad_node(state):
         raise ValueError("something went wrong")
         return state  # unreachable
@@ -279,6 +284,7 @@ async def test_stream_event_noop_outside_invoke_stream():
 
 async def test_invoke_stream_conditional():
     """invoke_stream respects conditional edges."""
+
     async def router(state):
         return "skip" if state.get("skip") else "process"
 

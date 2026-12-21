@@ -11,22 +11,21 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-
 # ── Pricing (per 1K tokens, USD) ──────────────────────────────────────────
 
 PRICING: dict[str, dict[str, float]] = {
-    "deepseek-chat":      {"input": 0.00027, "output": 0.00110},
-    "deepseek-reasoner":  {"input": 0.00055, "output": 0.00219},
+    "deepseek-chat": {"input": 0.00027, "output": 0.00110},
+    "deepseek-reasoner": {"input": 0.00055, "output": 0.00219},
     # DeepSeek V4 peak/off-peak scheme (2026-08-17, approx USD @7.2 CNY/USD,
     # off-peak rates; peak hours are 2x). Update if you need exact billing.
-    "deepseek-v4-flash":  {"input": 0.00021, "output": 0.00063},
-    "deepseek-v4-pro":    {"input": 0.00076, "output": 0.00375},
-    "gpt-4o":             {"input": 0.00250, "output": 0.01000},
-    "gpt-4o-mini":        {"input": 0.00015, "output": 0.00060},
-    "gpt-4.1-nano":       {"input": 0.00010, "output": 0.00040},
-    "claude-sonnet-4-5":  {"input": 0.00300, "output": 0.01500},
-    "claude-haiku-4-5":   {"input": 0.00080, "output": 0.00400},
-    "glm-4-flash":        {"input": 0.00010, "output": 0.00010},
+    "deepseek-v4-flash": {"input": 0.00021, "output": 0.00063},
+    "deepseek-v4-pro": {"input": 0.00076, "output": 0.00375},
+    "gpt-4o": {"input": 0.00250, "output": 0.01000},
+    "gpt-4o-mini": {"input": 0.00015, "output": 0.00060},
+    "gpt-4.1-nano": {"input": 0.00010, "output": 0.00040},
+    "claude-sonnet-4-5": {"input": 0.00300, "output": 0.01500},
+    "claude-haiku-4-5": {"input": 0.00080, "output": 0.00400},
+    "glm-4-flash": {"input": 0.00010, "output": 0.00010},
 }
 
 
@@ -54,8 +53,9 @@ class Usage:
         p = PRICING.get(model)
         if not p:
             return 0.0
-        return (self.prompt_tokens / 1000) * p["input"] + \
-               (self.completion_tokens / 1000) * p["output"]
+        return (self.prompt_tokens / 1000) * p["input"] + (self.completion_tokens / 1000) * p[
+            "output"
+        ]
 
 
 @dataclass
@@ -122,8 +122,7 @@ class LLM(Protocol):
         temperature: float | None = None,
         max_tokens: int | None = None,
         **kwargs: Any,
-    ) -> LLMResponse:
-        ...
+    ) -> LLMResponse: ...
 
 
 class LLMAdapter(ABC):
@@ -162,11 +161,8 @@ class OpenAIAdapter(LLMAdapter):
     ):
         if model is None:
             import os
-            model = (
-                os.getenv("LLM_MODEL")
-                or os.getenv("OPENAI_MODEL")
-                or "gpt-4o"
-            )
+
+            model = os.getenv("LLM_MODEL") or os.getenv("OPENAI_MODEL") or "gpt-4o"
         self.model = model
         self._client = client
         self._api_key = api_key
@@ -179,6 +175,7 @@ class OpenAIAdapter(LLMAdapter):
         # providers (e.g. Kimi k3-256k) only accept temperature=1.
         if temperature is None:
             import os
+
             env_temp = os.getenv("LLM_TEMPERATURE")
             temperature = float(env_temp) if env_temp is not None else 0.0
         self.temperature = temperature
@@ -187,6 +184,7 @@ class OpenAIAdapter(LLMAdapter):
         # default is deliberately generous.
         if timeout is None:
             import os
+
             env_timeout = os.getenv("LLM_TIMEOUT")
             timeout = float(env_timeout) if env_timeout is not None else 120.0
         self.timeout = timeout
@@ -195,7 +193,9 @@ class OpenAIAdapter(LLMAdapter):
         if self._client is not None:
             return
         import os
+
         from openai import AsyncOpenAI
+
         key = self._api_key or os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY")
         base = self._base_url or os.getenv("OPENAI_BASE_URL") or os.getenv("LLM_API_BASE")
         if key is None:
@@ -218,6 +218,7 @@ class OpenAIAdapter(LLMAdapter):
         **kwargs: Any,
     ) -> LLMResponse:
         self._ensure_client()
+        assert self._client is not None  # set by _ensure_client()
         model_name = model or self.model
         request: dict[str, Any] = {
             "model": model_name,
@@ -274,6 +275,7 @@ class AnthropicAdapter(LLMAdapter):
             self._client = client
         else:
             import os
+
             from anthropic import AsyncAnthropic
 
             self._client = AsyncAnthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))

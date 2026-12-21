@@ -7,13 +7,12 @@ Agent, Task, Crew, Graph, and plain functions are all Executable.
 from __future__ import annotations
 
 import asyncio
-import contextvars
 import logging
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, cast, runtime_checkable
 
 logger = logging.getLogger("kitegen")
 
@@ -31,10 +30,7 @@ class RetryPolicy:
 
     def delay_for(self, attempt: int) -> float:
         """Return the delay before retry attempt `attempt` (0-indexed)."""
-        if self.exponential:
-            delay = self.base_delay * (2 ** attempt)
-        else:
-            delay = self.base_delay
+        delay = self.base_delay * (2**attempt) if self.exponential else self.base_delay
         return min(delay, self.max_delay)
 
 
@@ -87,8 +83,7 @@ class Context:
 class Executable(Protocol):
     """Protocol for anything that can transform state."""
 
-    async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]:
-        ...
+    async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]: ...
 
 
 # ── Runnable mixin ───────────────────────────────────────────────────────────
@@ -167,8 +162,8 @@ class FunctionExecutable(Runnable):
     async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]:
         result = self.fn(state, context)
         if asyncio.iscoroutine(result):
-            return await result
-        return result
+            result = await result
+        return cast(dict[str, Any], result)
 
 
 def as_executable(fn: Any) -> Runnable:

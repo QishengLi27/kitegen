@@ -57,6 +57,7 @@ class PostgresSaver(Checkpointer):
 
     async def save(self, state: dict, thread_id: str) -> None:
         import psycopg
+
         async with await psycopg.AsyncConnection.connect(self._conn_string) as conn:
             await conn.execute(
                 """
@@ -70,9 +71,16 @@ class PostgresSaver(Checkpointer):
 
     async def load(self, thread_id: str) -> dict | None:
         import psycopg
+
         async with await psycopg.AsyncConnection.connect(self._conn_string) as conn:
-            row = await conn.fetchrow(
+            cur = await conn.execute(
                 "SELECT state FROM kitegen_checkpoints WHERE thread_id = %s",
                 (thread_id,),
             )
-            return json.loads(row["state"]) if row else None
+            row = await cur.fetchone()
+        if row is None:
+            return None
+        # psycopg3 parses JSONB into Python objects by default; a text
+        # column or a disabled loader comes back as str
+        state = row[0]
+        return state if isinstance(state, dict) else json.loads(state)

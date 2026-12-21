@@ -15,6 +15,7 @@ No TypedDict. No Annotated reducers. No Runnable abstractions.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import logging
 import time
@@ -32,8 +33,8 @@ from kitegen.core import (
     NodeError,
     NodeStart,
     NodeTrace,
-    interrupt as _core_interrupt,
 )
+from kitegen.core import interrupt as _core_interrupt
 
 if TYPE_CHECKING:
     from kitegen.checkpoint import Checkpointer
@@ -78,15 +79,14 @@ async def stream_event(data: Any) -> None:
 
 
 _current_agent: contextvars.ContextVar[Agent] = contextvars.ContextVar("kitegen_agent")
-_stream_queue: contextvars.ContextVar = contextvars.ContextVar(
-    "kitegen_stream_queue", default=None
-)
+_stream_queue: contextvars.ContextVar = contextvars.ContextVar("kitegen_stream_queue", default=None)
 _current_node_name: contextvars.ContextVar[str] = contextvars.ContextVar(
     "kitegen_current_node", default=""
 )
 
 
 # ── Graph Builder ────────────────────────────────────────────────────────
+
 
 class Graph:
     """Declarative builder. Define nodes and edges, then compile()."""
@@ -100,8 +100,11 @@ class Graph:
     def add_node(self, name: str, fn: NodeFn) -> None:
         """Register a node function. Sync functions are auto-wrapped to async."""
         if not asyncio.iscoroutinefunction(fn):
+
             async def _wrapper(state: dict) -> dict:
-                return fn(state)
+                # fn is sync here (checked above); mypy only sees NodeFn
+                return fn(state)  # type: ignore[return-value]
+
             self._nodes[name] = _wrapper
         else:
             self._nodes[name] = fn
@@ -130,6 +133,7 @@ class Graph:
 
 
 # ── Agent (Compiled Graph) ──────────────────────────────────────────────
+
 
 class Agent:
     """Runnable agent. Execute the graph with invoke(), supports interrupt/resume."""
@@ -178,13 +182,18 @@ class Agent:
                     raise
                 logger.warning(
                     "[kitegen] Node '%s' retry %d/%d: %s",
-                    node_name, attempt + 1, max_retries, e,
+                    node_name,
+                    attempt + 1,
+                    max_retries,
+                    e,
                 )
-                await asyncio.sleep(2 ** attempt)
+                await asyncio.sleep(2**attempt)
             except Exception:
                 raise
             finally:
                 _current_agent.reset(token)
+        # The loop always returns or raises; mypy cannot prove it
+        raise RuntimeError("unreachable: retry loop exited without result")
 
     async def invoke(
         self,
@@ -219,7 +228,11 @@ class Agent:
             trace = NodeTrace(node=current, started_at=time.time())
             try:
                 state, interrupt_payload = await self._execute_node(
-                    node_fn, state, current, max_retries, trace,
+                    node_fn,
+                    state,
+                    current,
+                    max_retries,
+                    trace,
                 )
             except Exception as e:
                 trace.error = str(e)
@@ -240,7 +253,9 @@ class Agent:
             await self._checkpointer.save(state, tid)
         return state
 
-    async def invoke_stream(
+    # Complexity is scheduled for the P0 graph split — see
+    # docs/superpowers/specs/2026-12-20-patterns-library-design.md §4 K1
+    async def invoke_stream(  # noqa: C901
         self,
         state: dict[str, Any],
         thread_id: str | None = None,
@@ -327,10 +342,8 @@ class Agent:
                         getter.cancel()
                     if node_task is not None and not node_task.done():
                         node_task.cancel()
-                        try:
+                        with contextlib.suppress(asyncio.CancelledError, Exception):
                             node_task.result()
-                        except (asyncio.CancelledError, Exception):
-                            pass
 
                 # Process node result
                 try:
@@ -371,14 +384,11 @@ class Agent:
             # caller closing the stream mid-node
             if node_task is not None and not node_task.done():
                 node_task.cancel()
-                try:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
                     node_task.result()
-                except (asyncio.CancelledError, Exception):
-                    pass
-            try:
+            with contextlib.suppress(ValueError):
+                # context may already be torn down
                 _cleanup_ctx.run(_reset_stream_var)
-            except ValueError:
-                pass  # context already torn down
 
     async def resume(self, data: Any, thread_id: str) -> dict[str, Any]:
         """Resume a graph paused by interrupt().
@@ -438,5 +448,3 @@ class Agent:
             key = await router(state) if asyncio.iscoroutinefunction(router) else router(state)
             return mapping.get(key)
         return self._edges.get(current)
-
-

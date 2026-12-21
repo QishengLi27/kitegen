@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from kitegen.llm import OpenAIAdapter, Usage
+from kitegen.llm import Usage
 from kitegen.resilience import TokenTracker
 
 
@@ -22,6 +22,7 @@ class ChatResponse:
 
 async def _get_client():
     import os
+
     from openai import AsyncOpenAI
 
     return AsyncOpenAI(
@@ -104,7 +105,7 @@ async def chat_stream(
 async def chat_structured(
     system_prompt: str,
     user_message: str,
-    output_schema: type,
+    output_schema: Any,  # a Pydantic model class (model_validate_json)
     model: str = "deepseek-chat",
     temperature: float = 0.0,
     max_tokens: int = 2000,

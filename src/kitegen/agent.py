@@ -20,10 +20,11 @@ from typing import Any
 from kitegen.core import (
     Context,
     Runnable,
+    TokenEvent,
     ToolCallEvent,
     ToolResultEvent,
 )
-from kitegen.llm import LLMAdapter, LLMResponse, Message, OpenAIAdapter
+from kitegen.llm import LLMAdapter, LLMResponse, Message, OpenAIAdapter, ToolCall, Usage
 from kitegen.tool import Tool
 
 _log = logging.getLogger("kitegen.agent")
@@ -132,7 +133,7 @@ class Agent(Runnable):
                 len(messages),
             )
 
-            response = await self.llm.chat(messages, tools=tool_schemas)
+            response = await self._chat(messages, tool_schemas, context, node_name)
 
             _log.info(
                 "[%s] LLM response: content=%s, tool_calls=%s",
@@ -170,6 +171,39 @@ class Agent(Runnable):
             messages.extend(self.memory.get())  # previous exchanges as context
         messages.append(Message(role="user", content=user_text))
         return messages
+
+    async def _chat(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, Any]] | None,
+        context: Context,
+        node_name: str,
+    ) -> LLMResponse:
+        """Call the LLM, emitting TokenEvents when a stream is active.
+
+        Without an active stream this is a plain ``chat()`` call. With one,
+        chunks from ``chat_stream()`` are accumulated into a complete
+        response so downstream tool handling is identical either way.
+        """
+        if context._stream_queue is None:
+            return await self.llm.chat(messages, tools=tools)
+
+        content_parts: list[str] = []
+        tool_call: ToolCall | None = None
+        usage = Usage()
+        async for chunk in self.llm.chat_stream(messages, tools=tools):
+            if chunk.content:
+                content_parts.append(chunk.content)
+                context.stream(TokenEvent(node=node_name, content=chunk.content))
+            if chunk.tool_call_delta is not None:
+                tool_call = chunk.tool_call_delta
+            if chunk.usage is not None:
+                usage = chunk.usage
+        return LLMResponse(
+            content="".join(content_parts) or None,
+            tool_calls=[tool_call] if tool_call else [],
+            usage=usage,
+        )
 
     async def _run_tool_calls(
         self,

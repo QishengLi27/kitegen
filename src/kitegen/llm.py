@@ -8,6 +8,7 @@ any client they want.
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -78,6 +79,21 @@ class LLMResponse:
 
 
 @dataclass
+class LLMStreamChunk:
+    """A single streamed chunk from an LLM chat completion.
+
+    ``tool_call_delta`` carries the accumulated-so-far state of a tool call
+    being streamed — consumers keep the latest non-None value. Streaming
+    supports at most one tool call per response. ``usage`` is present on
+    the final chunk only.
+    """
+
+    content: str = ""
+    tool_call_delta: ToolCall | None = None
+    usage: Usage | None = None
+
+
+@dataclass
 class Message:
     """A single chat message."""
 
@@ -139,6 +155,83 @@ class LLMAdapter(ABC):
         **kwargs: Any,
     ) -> LLMResponse:
         raise NotImplementedError
+
+    async def chat_stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, Any]] | None = None,
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[LLMStreamChunk]:
+        """Stream a chat completion as chunks.
+
+        Default implementation calls ``chat()`` and yields the whole
+        response as a single chunk, so adapters that don't override this
+        keep working unchanged.
+        """
+        response = await self.chat(
+            messages,
+            tools=tools,
+            model=model,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            **kwargs,
+        )
+        yield LLMStreamChunk(
+            content=response.content or "",
+            tool_call_delta=response.tool_calls[0] if response.tool_calls else None,
+            usage=response.usage,
+        )
+
+
+def _build_tool_call(tool_id: str, tool_name: str, arg_parts: list[str]) -> ToolCall | None:
+    """Assemble a ToolCall from accumulated stream fragments."""
+    if not tool_name:
+        return None
+    import json
+
+    try:
+        args = json.loads("".join(arg_parts)) if arg_parts else {}
+    except Exception:
+        args = {}
+    return ToolCall(id=tool_id, name=tool_name, arguments=args)
+
+
+async def _stream_openai_style(stream: Any) -> AsyncIterator[LLMStreamChunk]:
+    """Yield chunks from an OpenAI-compatible streaming response.
+
+    Tool-call arguments arrive as JSON fragments; they are accumulated and
+    emitted as one complete ToolCall on the final chunk, together with the
+    response usage (when the provider reports it).
+    """
+    tool_id = ""
+    tool_name = ""
+    arg_parts: list[str] = []
+    usage: Usage | None = None
+    async for chunk in stream:
+        usage_obj = getattr(chunk, "usage", None)
+        if usage_obj is not None:
+            usage = Usage.from_openai(usage_obj)
+        choices = getattr(chunk, "choices", None) or []
+        if not choices:
+            continue
+        delta = choices[0].delta
+        content = getattr(delta, "content", None)
+        if content:
+            yield LLMStreamChunk(content=content)
+        for tc in getattr(delta, "tool_calls", None) or []:
+            tool_id = getattr(tc, "id", None) or tool_id
+            fn = getattr(tc, "function", None)
+            if fn is not None:
+                tool_name = getattr(fn, "name", None) or tool_name
+                if getattr(fn, "arguments", None):
+                    arg_parts.append(fn.arguments)
+    yield LLMStreamChunk(
+        tool_call_delta=_build_tool_call(tool_id, tool_name, arg_parts),
+        usage=usage,
+    )
 
 
 class OpenAIAdapter(LLMAdapter):
@@ -257,6 +350,42 @@ class OpenAIAdapter(LLMAdapter):
             model=model_name,
         )
 
+    async def chat_stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, Any]] | None = None,
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[LLMStreamChunk]:
+        self._ensure_client()
+        assert self._client is not None  # set by _ensure_client()
+        model_name = model or self.model
+        request: dict[str, Any] = {
+            "model": model_name,
+            "messages": [m.to_openai() for m in messages],
+            "temperature": temperature if temperature is not None else self.temperature,
+            "stream": True,
+            # Ask the provider to report usage on the final chunk so the
+            # tracker records real token counts instead of nothing.
+            "stream_options": {"include_usage": True},
+        }
+        if max_tokens is not None:
+            request["max_tokens"] = max_tokens
+        if tools:
+            request["tools"] = tools
+            request["tool_choice"] = "auto"
+
+        stream = await self._client.chat.completions.create(**request, **kwargs)
+        usage: Usage | None = None
+        async for chunk in _stream_openai_style(stream):
+            if chunk.usage is not None:
+                usage = chunk.usage
+            yield chunk
+        if self.tracker is not None and usage is not None:
+            self.tracker.record(model_name, usage)
+
 
 class AnthropicAdapter(LLMAdapter):
     """Adapter for Anthropic Claude API.
@@ -337,6 +466,47 @@ class AnthropicAdapter(LLMAdapter):
             model=model_name,
         )
 
+    async def chat_stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, Any]] | None = None,
+        model: str | None = None,
+        temperature: float | None = 0.0,
+        max_tokens: int | None = 1024,
+        **kwargs: Any,
+    ) -> AsyncIterator[LLMStreamChunk]:
+        model_name = model or self.model
+        request: dict[str, Any] = {
+            "model": model_name,
+            "messages": self._to_anthropic_messages(messages),
+            "temperature": temperature,
+            "max_tokens": max_tokens or 1024,
+        }
+        system = self._extract_system(messages)
+        if system:
+            request["system"] = system
+        if tools:
+            request["tools"] = tools
+
+        async with self._client.messages.stream(**request, **kwargs) as stream:
+            async for text in stream.text_stream:
+                yield LLMStreamChunk(content=text)
+            final = await stream.get_final_message()
+
+        tool_call: ToolCall | None = None
+        for block in final.content:
+            if block.type == "tool_use":
+                tool_call = ToolCall(id=block.id, name=block.name, arguments=dict(block.input))
+                break
+        yield LLMStreamChunk(
+            tool_call_delta=tool_call,
+            usage=Usage(
+                prompt_tokens=final.usage.input_tokens,
+                completion_tokens=final.usage.output_tokens,
+                total_tokens=final.usage.input_tokens + final.usage.output_tokens,
+            ),
+        )
+
 
 class LiteLLMAdapter(LLMAdapter):
     """Adapter using LiteLLM for many providers.
@@ -389,11 +559,36 @@ class LiteLLMAdapter(LLMAdapter):
             model=model_name,
         )
 
+    async def chat_stream(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, Any]] | None = None,
+        model: str | None = None,
+        temperature: float | None = 0.0,
+        max_tokens: int | None = None,
+        **kwargs: Any,
+    ) -> AsyncIterator[LLMStreamChunk]:
+        import litellm
+
+        model_name = model or self.model
+        stream = await litellm.acompletion(
+            model=model_name,
+            messages=[m.to_openai() for m in messages],
+            tools=tools,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=True,
+            **kwargs,
+        )
+        async for chunk in _stream_openai_style(stream):
+            yield chunk
+
 
 __all__ = [
     "Usage",
     "ToolCall",
     "LLMResponse",
+    "LLMStreamChunk",
     "Message",
     "LLM",
     "LLMAdapter",

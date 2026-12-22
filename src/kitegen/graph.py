@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from kitegen._runner import Agent, _current_node_name, _current_path, _stream_queue
-from kitegen.core import Custom
+from kitegen.core import Context, Custom, Runnable
 
 if TYPE_CHECKING:
     from kitegen.checkpoint import Checkpointer
@@ -76,8 +76,19 @@ class Graph:
         self._entry: str | None = None
 
     def add_node(self, name: str, fn: NodeFn) -> None:
-        """Register a node function. Sync functions are auto-wrapped to async."""
-        if not asyncio.iscoroutinefunction(fn):
+        """Register a node function.
+
+        Accepts async or sync callables (sync ones are auto-wrapped) and
+        ``Runnable`` instances (e.g. a compiled sub-graph or a pattern
+        factory's return value), which are delegated with their Context.
+        """
+        if isinstance(fn, Runnable):
+
+            async def _delegating(state: dict, context: Context) -> dict:
+                return await fn.execute(state, context)
+
+            self._nodes[name] = _delegating
+        elif not asyncio.iscoroutinefunction(fn):
 
             async def _wrapper(state: dict) -> dict:
                 # fn is sync here (checked above); mypy only sees NodeFn

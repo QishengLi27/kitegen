@@ -343,3 +343,23 @@ async def test_invoke_stream_cancel_mid_node():
     # The slow node must have been cancelled, not left running
     await asyncio.wait_for(node_cancelled.wait(), timeout=2)
     assert node_cancelled.is_set()
+
+
+async def test_add_node_accepts_runnable():
+    """add_node accepts a Runnable (e.g. a pattern factory result) directly."""
+    seen_ctx = []
+
+    async def node_fn(state, ctx):
+        seen_ctx.append(ctx.node_name)
+        return {**state, "done": True}
+
+    runnable = kg.as_executable(node_fn)
+
+    g = kg.Graph()
+    g.add_node("work", runnable)
+    g.set_entry_point("work")
+
+    result = await g.compile().invoke({"input": "x"}, thread_id="rn1")
+
+    assert result["done"] is True
+    assert seen_ctx == ["work"]  # receives the run's Context

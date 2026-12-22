@@ -20,6 +20,7 @@ from kitegen.core import (
     Context,
     Interrupt,
     InterruptError,
+    KitegenError,
     LLMRetryableError,
     NodeEnd,
     NodeError,
@@ -30,7 +31,7 @@ from kitegen.core import (
 
 if TYPE_CHECKING:
     from kitegen.checkpoint import Checkpointer
-    from kitegen.graph import NodeFn, RouterFn
+    from kitegen.graph import NodeFn, ParallelSpec, RouterFn
 
 logger = logging.getLogger("kitegen")
 
@@ -54,11 +55,13 @@ class Agent:
         edges: dict[str, str],
         conditional_edges: dict[str, tuple[RouterFn, dict[str, str]]],
         entry: str,
+        parallel: dict[str, ParallelSpec] | None = None,
         checkpointer: Checkpointer | None = None,
     ):
         self._nodes = nodes
         self._edges = edges
         self._conditional = conditional_edges
+        self._parallel = parallel or {}
         self._entry = entry
         self._checkpointer = checkpointer
 
@@ -115,6 +118,92 @@ class Agent:
         if queue is not None:
             queue.put_nowait(event)
 
+    async def _run_parallel(
+        self,
+        spec: ParallelSpec,
+        state: dict[str, Any],
+        ctx: Context,
+        max_retries: int,
+        trace: NodeTrace,
+    ) -> tuple[dict[str, Any], Any]:
+        """Fan out over ``state[spec.over]`` and join results into ``state[spec.into]``.
+
+        Branch return values become the list entries, in input order. Under
+        ``fail_fast`` the first error cancels siblings and propagates; under
+        ``collect_errors`` failed branches become error entries.
+        """
+        items = state.get(spec.over)
+        if not isinstance(items, list):
+            raise ValueError(
+                f"Parallel node expects a list under state key '{spec.over}', "
+                f"got {type(items).__name__}"
+            )
+
+        branches = [
+            self._run_branch(spec, state, item, index, ctx, max_retries)
+            for index, item in enumerate(items)
+        ]
+        if spec.on_error == "collect_errors":
+            results = await asyncio.gather(*branches, return_exceptions=True)
+            state[spec.into] = [
+                self._branch_failure(r, item, i) if isinstance(r, BaseException) else r
+                for i, (r, item) in enumerate(zip(results, items, strict=True))
+            ]
+        else:
+            state[spec.into] = await self._gather_fail_fast(branches)
+
+        trace.finished_at = time.time()
+        return state, None
+
+    async def _gather_fail_fast(self, branches: list) -> list:
+        """Gather branch tasks, cancelling siblings on the first failure."""
+        tasks = [asyncio.ensure_future(b) for b in branches]
+        try:
+            return list(await asyncio.gather(*tasks))
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            # Collect cancellations so no task is destroyed while pending.
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
+    async def _run_branch(
+        self,
+        spec: ParallelSpec,
+        state: dict[str, Any],
+        item: Any,
+        index: int,
+        ctx: Context,
+        max_retries: int,
+    ) -> Any:
+        """Run one fan-out branch with a branch-qualified context.
+
+        Returns whatever the branch executable returns; that value becomes
+        one join entry. ``interrupt()`` is unsupported inside branches.
+        """
+        name = f"{ctx.node_name}[{index}]"
+        path = f"{ctx.path}[{index}]"
+        branch_ctx = ctx.copy(node_name=name, path=path)
+        branch_state = {**state, "item": item, "index": index}
+        trace = NodeTrace(node=name, started_at=time.time())
+
+        self._emit(ctx._stream_queue, NodeStart(node=name, path=path))
+        try:
+            result, payload = await self._execute_node(
+                spec.node, branch_state, branch_ctx, max_retries, trace
+            )
+            if payload is not None:
+                raise KitegenError("interrupt() is not supported inside parallel branches")
+        except Exception as e:
+            self._emit(ctx._stream_queue, NodeError(node=name, error=str(e), path=path))
+            raise
+        self._emit(ctx._stream_queue, NodeEnd(node=name, trace=trace, path=path))
+        return result
+
+    def _branch_failure(self, exc: BaseException, item: Any, index: int) -> dict[str, Any]:
+        """Build the collect_errors entry for a failed branch."""
+        return {"error": str(exc), "item": item, "index": index}
+
     async def _run(
         self,
         state: dict[str, Any],
@@ -134,7 +223,8 @@ class Agent:
 
         while current is not None:
             node_fn = self._nodes.get(current)
-            if node_fn is None:
+            spec = self._parallel.get(current)
+            if node_fn is None and spec is None:
                 raise ValueError(f"Node '{current}' not found")
 
             node_path = f"{parent_path}/{current}" if parent_path else current
@@ -149,9 +239,15 @@ class Agent:
                 _checkpointer=self._checkpointer,
             )
             try:
-                state, interrupt_payload = await self._execute_node(
-                    node_fn, state, ctx, max_retries, trace
-                )
+                if spec is not None:
+                    state, interrupt_payload = await self._run_parallel(
+                        spec, state, ctx, max_retries, trace
+                    )
+                else:
+                    assert node_fn is not None  # checked above
+                    state, interrupt_payload = await self._execute_node(
+                        node_fn, state, ctx, max_retries, trace
+                    )
             except Exception as e:
                 trace.error = str(e)
                 self._emit(queue, NodeError(node=current, error=str(e), path=node_path))

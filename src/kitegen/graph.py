@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
 from kitegen._runner import Agent, _current_node_name, _current_path, _stream_queue
 from kitegen.core import Custom
@@ -31,6 +32,16 @@ if TYPE_CHECKING:
 
 NodeFn = Callable[[dict], Awaitable[dict]]
 RouterFn = Callable[[dict], str]
+
+
+@dataclass(frozen=True)
+class ParallelSpec:
+    """Configuration of a parallel fan-out node (see ``Graph.add_parallel``)."""
+
+    over: str
+    node: Any
+    into: str
+    on_error: Literal["fail_fast", "collect_errors"] = "fail_fast"
 
 
 async def stream_event(data: Any) -> None:
@@ -61,6 +72,7 @@ class Graph:
         self._nodes: dict[str, NodeFn] = {}
         self._edges: dict[str, str] = {}
         self._conditional_edges: dict[str, tuple[RouterFn, dict[str, str]]] = {}
+        self._parallel: dict[str, ParallelSpec] = {}
         self._entry: str | None = None
 
     def add_node(self, name: str, fn: NodeFn) -> None:
@@ -83,6 +95,40 @@ class Graph:
     ) -> None:
         self._conditional_edges[from_node] = (router, mapping)
 
+    def add_parallel(
+        self,
+        name: str,
+        *,
+        over: str,
+        node: Any,
+        into: str,
+        on_error: Literal["fail_fast", "collect_errors"] = "fail_fast",
+    ) -> None:
+        """Register a parallel fan-out node.
+
+        Fans out over the list under ``state[over]``, runs ``node``
+        concurrently once per item, and joins the branch return values in
+        input order into ``state[into]``. Branches receive
+        ``{**state, "item", "index"}`` copies; they do not merge state back.
+
+        ``on_error`` selects the failure policy: ``"fail_fast"`` cancels
+        sibling branches and propagates the first error; ``"collect_errors"``
+        turns a failed branch into an ``{"error", "item", "index"}`` entry
+        and always completes the join.
+
+        ``interrupt()`` inside a branch is not supported — it is treated as
+        a branch failure under both policies.
+
+        Usage:
+            graph.add_parallel(
+                "search_all", over="queries", node=search_one,
+                into="findings", on_error="collect_errors",
+            )
+        """
+        if on_error not in ("fail_fast", "collect_errors"):
+            raise ValueError(f"Invalid on_error policy: {on_error!r}")
+        self._parallel[name] = ParallelSpec(over=over, node=node, into=into, on_error=on_error)
+
     def set_entry_point(self, name: str) -> None:
         self._entry = name
 
@@ -93,6 +139,7 @@ class Graph:
             nodes=self._nodes,
             edges=self._edges,
             conditional_edges=self._conditional_edges,
+            parallel=self._parallel,
             entry=self._entry,
             checkpointer=checkpointer,
         )

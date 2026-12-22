@@ -20,7 +20,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install
-        run: pip install -e ".[dev,pydantic,psycopg]"
+        run: pip install -e ".[dev,demo,pydantic,psycopg]"
 
       - name: Ruff (lint + format)
         run: |

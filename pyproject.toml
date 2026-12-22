@@ -66,6 +66,8 @@ indent-style = "space"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# Pin the fixture loop scope explicitly (pytest-asyncio deprecation warning).
+asyncio_default_fixture_loop_scope = "function"
 
 [tool.mypy]
 mypy_path = "src"

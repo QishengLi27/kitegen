@@ -13,5 +13,6 @@ Usage:
 """
 
 from kitegen.patterns.react import react
+from kitegen.patterns.router import router
 
-__all__ = ["react"]
+__all__ = ["react", "router"]

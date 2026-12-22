@@ -26,6 +26,9 @@ from kitegen.checkpoint import Checkpointer, MemorySaver, PostgresSaver
 # Backward compatibility: legacy direct LLM helpers
 from kitegen.contrib.llm import ChatResponse, chat, chat_stream, chat_structured
 from kitegen.core import (
+    Budget,
+    BudgetExceeded,
+    BudgetExceededError,
     Complete,
     Context,
     Custom,
@@ -87,6 +90,9 @@ __all__ = [
     "NodeError",
     "Interrupt",
     "Complete",
+    "Budget",
+    "BudgetExceeded",
+    "BudgetExceededError",
     "Custom",
     "TokenEvent",
     "ToolCallEvent",

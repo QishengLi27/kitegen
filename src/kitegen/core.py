@@ -13,7 +13,10 @@ import uuid
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, cast, runtime_checkable
+
+if TYPE_CHECKING:
+    from kitegen.llm import Usage
 
 logger = logging.getLogger("kitegen")
 
@@ -33,6 +36,43 @@ class RetryPolicy:
         """Return the delay before retry attempt `attempt` (0-indexed)."""
         delay = self.base_delay * (2**attempt) if self.exponential else self.base_delay
         return min(delay, self.max_delay)
+
+
+# ── Token budget ───────────────────────────────────────────────────────────
+
+
+@dataclass
+class Budget:
+    """Run-scoped token budget shared by reference across nested executables.
+
+    Usage:
+        budget = Budget(tokens=10_000)
+        result = await agent.run({"input": "..."}, budget=budget)
+        print(budget.used, budget.remaining)
+    """
+
+    tokens: int
+    used: int = 0
+
+    @property
+    def remaining(self) -> int:
+        return max(0, self.tokens - self.used)
+
+    def check(self) -> None:
+        """Raise before an LLM call if the budget is already exhausted."""
+        if self.used >= self.tokens:
+            raise BudgetExceededError(used=self.used, limit=self.tokens)
+
+    def add(self, usage: Usage) -> None:
+        """Record one LLM call's usage; raise if it crosses the limit."""
+        self.used += usage.total_tokens
+        if self.used > self.tokens:
+            raise BudgetExceededError(used=self.used, limit=self.tokens)
+
+
+def as_budget(budget: Budget | int) -> Budget:
+    """Accept an int as shorthand for ``Budget(tokens=int)``."""
+    return Budget(tokens=budget) if isinstance(budget, int) else budget
 
 
 # ── Context ────────────────────────────────────────────────────────────────
@@ -56,6 +96,7 @@ class Context:
     interrupt_payload: Any | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
     path: str = ""
+    budget: Budget | None = None
 
     # These are set by the runtime (Agent, Graph, etc.) when streaming/checkpointing
     _stream_queue: asyncio.Queue[Any] | None = field(default=None, repr=False)
@@ -84,6 +125,7 @@ class Context:
             interrupt_payload=overrides.get("interrupt_payload", self.interrupt_payload),
             metadata=overrides.get("metadata", dict(self.metadata)),
             path=overrides.get("path", self.path),
+            budget=overrides.get("budget", self.budget),
             _stream_queue=overrides.get("_stream_queue", self._stream_queue),
             _checkpointer=overrides.get("_checkpointer", self._checkpointer),
         )
@@ -118,9 +160,12 @@ class Runnable(ABC):
         *,
         thread_id: str | None = None,
         context: Context | None = None,
+        budget: Budget | int | None = None,
     ) -> dict[str, Any]:
         """Execute with a fresh or supplied context."""
         ctx = context or Context(thread_id=thread_id or uuid.uuid4().hex[:12])
+        if budget is not None:
+            ctx = ctx.copy(budget=as_budget(budget))
         state = dict(state or {})
         state["_thread_id"] = ctx.thread_id
         return await self.execute(state, ctx)
@@ -131,9 +176,12 @@ class Runnable(ABC):
         *,
         thread_id: str | None = None,
         context: Context | None = None,
+        budget: Budget | int | None = None,
     ) -> AsyncIterator[Any]:
         """Execute and yield stream events. Final event is the returned state."""
         ctx = context or Context(thread_id=thread_id or uuid.uuid4().hex[:12])
+        if budget is not None:
+            ctx = ctx.copy(budget=as_budget(budget))
         q: asyncio.Queue[Any] = asyncio.Queue()
         ctx = ctx.copy(_stream_queue=q)
 
@@ -288,6 +336,16 @@ class Interrupt:
 
 
 @dataclass
+class BudgetExceeded:
+    """Emitted when a run terminates early because its token budget ran out."""
+
+    node: str
+    used: int
+    limit: int
+    path: str = ""
+
+
+@dataclass
 class Complete:
     """Emitted when execution finishes."""
 
@@ -323,6 +381,15 @@ class InterruptError(KitegenError):
 
     def __init__(self, payload: Any):
         self.payload = payload
+
+
+class BudgetExceededError(KitegenError):
+    """Raised when a run's token budget is exceeded."""
+
+    def __init__(self, used: int, limit: int):
+        super().__init__(f"Token budget exceeded: {used}/{limit} tokens used")
+        self.used = used
+        self.limit = limit
 
 
 async def interrupt(payload: Any = None) -> Any:

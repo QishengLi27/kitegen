@@ -16,6 +16,9 @@ import uuid
 from typing import TYPE_CHECKING, Any
 
 from kitegen.core import (
+    Budget,
+    BudgetExceeded,
+    BudgetExceededError,
     Complete,
     Context,
     Interrupt,
@@ -26,6 +29,7 @@ from kitegen.core import (
     NodeError,
     NodeStart,
     NodeTrace,
+    as_budget,
     as_executable,
 )
 
@@ -211,6 +215,7 @@ class Agent:
         max_retries: int = 2,
         queue: asyncio.Queue | None = None,
         parent_path: str = "",
+        budget: Budget | None = None,
     ) -> dict[str, Any]:
         """Execute the node chain, emitting events to ``queue`` when given.
 
@@ -235,6 +240,7 @@ class Agent:
                 thread_id=tid,
                 node_name=current,
                 path=node_path,
+                budget=budget,
                 _stream_queue=queue,
                 _checkpointer=self._checkpointer,
             )
@@ -248,6 +254,17 @@ class Agent:
                     state, interrupt_payload = await self._execute_node(
                         node_fn, state, ctx, max_retries, trace
                     )
+            except BudgetExceededError as e:
+                # Graceful: keep partial results, flag the state, checkpoint.
+                trace.error = str(e)
+                state["budget_exceeded"] = True
+                self._emit(
+                    queue,
+                    BudgetExceeded(node=current, used=e.used, limit=e.limit, path=node_path),
+                )
+                if self._checkpointer:
+                    await self._checkpointer.save(state, tid)
+                return state
             except Exception as e:
                 trace.error = str(e)
                 self._emit(queue, NodeError(node=current, error=str(e), path=node_path))
@@ -306,6 +323,7 @@ class Agent:
             tid,
             queue=context._stream_queue,
             parent_path=context.path,
+            budget=context.budget,
         )
 
     async def invoke(
@@ -313,17 +331,20 @@ class Agent:
         state: dict[str, Any],
         thread_id: str | None = None,
         max_retries: int = 2,
+        budget: Budget | int | None = None,
     ) -> dict[str, Any]:
         tid = thread_id or uuid.uuid4().hex[:12]
         state = await self._restore_checkpoint(state, tid)
         state["_thread_id"] = tid
-        return await self._run(state, tid, max_retries)
+        run_budget = as_budget(budget) if budget is not None else None
+        return await self._run(state, tid, max_retries, budget=run_budget)
 
     async def invoke_stream(
         self,
         state: dict[str, Any],
         thread_id: str | None = None,
         max_retries: int = 2,
+        budget: Budget | int | None = None,
     ):
         """Execute the graph and yield events as they happen.
 
@@ -350,7 +371,8 @@ class Agent:
         # stream early, the finally block runs in the caller's context and
         # ContextVar tokens must be reset in the context that created them.
         cleanup_ctx = contextvars.copy_context()
-        task = asyncio.ensure_future(self._run(state, tid, max_retries, queue=q))
+        run_budget = as_budget(budget) if budget is not None else None
+        task = asyncio.ensure_future(self._run(state, tid, max_retries, queue=q, budget=run_budget))
         try:
             async for event in self._pump(q, task):
                 yield event

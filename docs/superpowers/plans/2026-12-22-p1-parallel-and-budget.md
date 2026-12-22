@@ -1,7 +1,7 @@
 # P1 Parallel Fan-out & Token Budget — Implementation Spec
 
 **Date:** 2026-12-22
-**Status:** Approved
+**Status:** Done (P1.1–P1.2 landed; see git history from 2026-12-22)
 **Implements:** K5–K6 of `docs/superpowers/specs/2026-12-20-patterns-library-design.md` §4.
 **Depends on:** P0 (`_runner.py` split, unified event bus, `_chat` streaming helper).
 **Gates:** `ruff check` + `ruff format --check` + `mypy` + `pytest` green; kernel coverage (`core`, `graph`, `_runner`, `agent`, `tool`) stays ≥ 80%.

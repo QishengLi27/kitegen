@@ -18,6 +18,8 @@ import logging
 from typing import Any
 
 from kitegen.core import (
+    BudgetExceeded,
+    BudgetExceededError,
     Context,
     Runnable,
     TokenEvent,
@@ -124,6 +126,30 @@ class Agent(Runnable):
         messages = self._initial_messages(user_text)
         tool_schemas = [t.to_openai_schema() for t in self.tools] if self.tools else None
 
+        try:
+            state = await self._loop(state, messages, tool_schemas, user_text, context, node_name)
+            return state
+        except BudgetExceededError as e:
+            _log.warning(
+                "[%s] token budget exceeded (%d/%d) — returning partial state",
+                self.role,
+                e.used,
+                e.limit,
+            )
+            context.stream(BudgetExceeded(node=node_name, used=e.used, limit=e.limit))
+            state["budget_exceeded"] = True
+            return state
+
+    async def _loop(
+        self,
+        state: dict[str, Any],
+        messages: list[Message],
+        tool_schemas: list[dict[str, Any]] | None,
+        user_text: str,
+        context: Context,
+        node_name: str,
+    ) -> dict[str, Any]:
+        """Run the ReAct loop; may raise BudgetExceededError mid-flight."""
         for iteration in range(self.max_iterations):
             _log.info(
                 "[%s] iteration %d/%d, %d messages",
@@ -179,15 +205,34 @@ class Agent(Runnable):
         context: Context,
         node_name: str,
     ) -> LLMResponse:
-        """Call the LLM, emitting TokenEvents when a stream is active.
+        """Call the LLM, enforcing the run's token budget if one is set.
 
-        Without an active stream this is a plain ``chat()`` call. With one,
-        chunks from ``chat_stream()`` are accumulated into a complete
-        response so downstream tool handling is identical either way.
+        The budget is checked before the call and charged after it, so a
+        call that crosses the limit happens exactly once and raises only
+        after its usage is accounted.
         """
+        if context.budget is not None:
+            context.budget.check()
         if context._stream_queue is None:
-            return await self.llm.chat(messages, tools=tools)
+            response = await self.llm.chat(messages, tools=tools)
+        else:
+            response = await self._stream_chat(messages, tools, context, node_name)
+        if context.budget is not None:
+            context.budget.add(response.usage)
+        return response
 
+    async def _stream_chat(
+        self,
+        messages: list[Message],
+        tools: list[dict[str, Any]] | None,
+        context: Context,
+        node_name: str,
+    ) -> LLMResponse:
+        """Consume chat_stream(), emitting a TokenEvent per text delta.
+
+        Chunks are accumulated into a complete response so downstream tool
+        handling is identical to the non-streaming path.
+        """
         content_parts: list[str] = []
         tool_call: ToolCall | None = None
         usage = Usage()

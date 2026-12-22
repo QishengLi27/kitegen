@@ -44,7 +44,7 @@ AI-generated code tends to bloat files; small files also fit review and context 
 | Warning | 300–1000 | justify or split at next touch |
 | Hard cap | 1000 | must split before merge |
 
-- `graph.py` (442) is approved for an explicit split as the first compliance act (see §9 decisions).
+- `graph.py` was split into `graph.py` (builder) + `_runner.py` (compiled runner) — done (see §9 decisions).
 - **One primary responsibility per file.** Helper classes serving the primary class may live in the same file; a second unrelated class gets its own file.
 - Exempt: generated code and long literal data tables (put those in dedicated modules).
 - Module docstring at top: one-line purpose + usage example for non-trivial modules (existing convention, keep it). *[review]*
@@ -98,7 +98,7 @@ Based on Clean Code / Code Complete guidance.
 4. Structure: `tests/` mirrors `src/kitegen/` module layout; one test file per module.
 5. Pattern: Arrange–Act–Assert, one behavior per test.
 6. No network/LLM calls in unit tests — fake adapters (extend the existing fake-LLM test pattern).
-7. Coverage: kernel modules (`core`, `graph`, `agent`, `tool`) ≥ 80% line coverage; new code may not decrease it. *[review until CI gate exists]*
+7. Coverage: kernel modules (`core`, `graph`, `_runner`, `agent`, `tool`) ≥ 80% line coverage; new code may not decrease it. *[CI]*
 
 ---
 
@@ -130,7 +130,7 @@ These govern *how changes are made*, not just the code:
 ## 9. Decisions (approved 2026-12-20)
 
 1. **File hard cap = 1000 lines** (not 500). Target ≤ 300 remains.
-2. **`graph.py` (442) split now** — first compliance act, done as a standalone refactor commit.
+2. **`graph.py` (442) split** — done: builder stays in `graph.py`, compiled runner moved to `_runner.py` (private module; public imports unchanged).
 3. **`Agent.execute` (~110 lines) refactored** into stage helpers — the demonstration case for §3.
 4. **Type checker = mypy**, lenient mode scoped to `src/kitegen`.
 5. **Coverage gate 80% on kernel enforced in CI now** (not measure-only).

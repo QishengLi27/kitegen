@@ -1,7 +1,7 @@
 # P0 Kernel Hardening — Implementation Spec
 
 **Date:** 2026-12-21
-**Status:** Approved
+**Status:** Done (P0.1–P0.5 all landed; see git history from 2026-12-21/22)
 **Implements:** K1–K4 of `docs/superpowers/specs/2026-12-20-patterns-library-design.md` §4, plus the two approved compliance refactors (graph.py split, Agent.execute split) from `docs/coding-standards.md` §9.
 **Gates:** `ruff check` + `ruff format --check` + `mypy` + `pytest` green; kernel coverage stays ≥ 80%.
 

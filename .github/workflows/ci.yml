@@ -34,4 +34,4 @@ jobs:
         # Gate applies to kernel modules only (see docs/coding-standards.md §6.7)
         run: |
           pytest --cov=src/kitegen --cov-report=term-missing
-          coverage report --include="src/kitegen/core.py,src/kitegen/graph.py,src/kitegen/agent.py,src/kitegen/tool.py" --fail-under=80
+          coverage report --include="src/kitegen/core.py,src/kitegen/graph.py,src/kitegen/_runner.py,src/kitegen/agent.py,src/kitegen/tool.py" --fail-under=80

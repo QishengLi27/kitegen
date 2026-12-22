@@ -15,6 +15,7 @@ Agents are Executables — they can be graph nodes, task runners, or standalone.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from kitegen.core import (
@@ -48,6 +49,7 @@ class Agent(Runnable):
         tools: list[Tool] | None = None,
         llm: LLMAdapter | None = None,
         max_iterations: int = 5,
+        stop_policy: Callable[[list[Message]], str | None] | None = None,
         system_prompt: str | None = None,
         input_key: str = "input",
         output_key: str = "output",
@@ -60,6 +62,11 @@ class Agent(Runnable):
         self.tools = tools or []
         self.llm = llm or OpenAIAdapter()
         self.max_iterations = max_iterations
+        # Optional force-stop hook: evaluated with the message list after
+        # each tool round; returning a string ends the loop with that string
+        # as the final answer. None (default) = standard ReAct — the model
+        # decides when to stop.
+        self.stop_policy = stop_policy
         self._system_prompt = system_prompt
         self.input_key = input_key
         self.output_key = output_key
@@ -170,6 +177,12 @@ class Agent(Runnable):
 
             if response.tool_calls:
                 await self._run_tool_calls(response, messages, context, node_name)
+                if self.stop_policy is not None:
+                    forced = self.stop_policy(messages)
+                    if forced is not None:
+                        _log.info("[%s] stop_policy forced final answer", self.role)
+                        state[self.output_key] = self._finalize_output(forced, user_text)
+                        return state
                 continue  # Loop: feed results back to LLM
 
             # Final answer — no tool calls

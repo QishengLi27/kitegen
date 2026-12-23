@@ -10,21 +10,21 @@ Usage:
 """
 
 import asyncio
-import os
 import textwrap
 
 import kitegen as kg
-from kitegen.llm import chat, TokenTracker
+from kitegen.llm import TokenTracker, chat
 
 # ── Pricing table for different platforms ──────────────────────────────
 
 PLATFORM_FEES = {
     "shopify": 0.029,  # 2.9% + $0.30
-    "amazon": 0.15,    # 15% referral fee
-    "etsy": 0.065,     # 6.5% transaction fee
+    "amazon": 0.15,  # 15% referral fee
+    "etsy": 0.065,  # 6.5% transaction fee
 }
 
 # ── Node 1: Enrich — LLM generates SEO content ────────────────────────
+
 
 async def enrich(state: dict) -> dict:
     """LLM generates title, bullet points, and category from raw product info."""
@@ -34,9 +34,9 @@ async def enrich(state: dict) -> dict:
         generate an optimized listing.
 
         Raw info:
-        Name: {raw['name']}
-        Description: {raw.get('description', '')}
-        Price: ${raw.get('price', 0):.2f}
+        Name: {raw["name"]}
+        Description: {raw.get("description", "")}
+        Price: ${raw.get("price", 0):.2f}
 
         Return ONLY a JSON object with these fields:
         {{"title": "SEO-optimized title",
@@ -53,7 +53,10 @@ async def enrich(state: dict) -> dict:
     )
 
     import json
-    enriched = json.loads(resp.content.strip().lstrip("```json").rstrip("```"))
+
+    content = resp.content.strip()
+    content = content.removeprefix("```json").removeprefix("```").removesuffix("```")
+    enriched = json.loads(content.strip())
 
     state["title"] = enriched["title"]
     state["bullet_points"] = enriched["bullet_points"]
@@ -63,6 +66,7 @@ async def enrich(state: dict) -> dict:
 
 
 # ── Node 2: Calculate pricing ─────────────────────────────────────────
+
 
 async def calculate_pricing(state: dict) -> dict:
     """Calculate platform-specific pricing for each marketplace."""
@@ -79,6 +83,7 @@ async def calculate_pricing(state: dict) -> dict:
 
 
 # ── Node 3: Validate ──────────────────────────────────────────────────
+
 
 async def validate(state: dict) -> dict:
     """Check listing for completeness and policy compliance."""
@@ -106,6 +111,7 @@ async def validate(state: dict) -> dict:
 
 # ── Node 4: Router — decide next step ─────────────────────────────────
 
+
 async def review_router(state: dict) -> str:
     """Route: if issues, go back to enrich. Otherwise, go to human review."""
     if state.get("validation_issues"):
@@ -114,6 +120,7 @@ async def review_router(state: dict) -> str:
 
 
 # ── Node 5: Human review (pause) ──────────────────────────────────────
+
 
 async def human_review(state: dict) -> dict:
     """Pause for human approval. Resume with steward's decision."""
@@ -135,18 +142,21 @@ async def human_review(state: dict) -> dict:
     print("=" * 60)
 
     # Pause — wait for steward
-    await kg.interrupt({
-        "action": "review_listing",
-        "listing": {
-            "title": state["title"],
-            "category": state["category"],
-            "bullet_points": state["bullet_points"],
-            "platform_pricing": state["platform_pricing"],
-        },
-    })
+    await kg.interrupt(
+        {
+            "action": "review_listing",
+            "listing": {
+                "title": state["title"],
+                "category": state["category"],
+                "bullet_points": state["bullet_points"],
+                "platform_pricing": state["platform_pricing"],
+            },
+        }
+    )
 
 
 # ── Node 6: Publish ───────────────────────────────────────────────────
+
 
 async def publish(state: dict) -> dict:
     """Simulate publishing to platforms."""
@@ -160,6 +170,7 @@ async def publish(state: dict) -> dict:
 
 
 # ── Main — build and run the graph ────────────────────────────────────
+
 
 async def main():
     tracker = TokenTracker()
@@ -175,7 +186,9 @@ async def main():
     g.add_edge("enrich", "pricing")
     g.add_edge("pricing", "validate")
     g.add_conditional_edges(
-        "validate", review_router, {"enrich": "enrich", "review": "review"},
+        "validate",
+        review_router,
+        {"enrich": "enrich", "review": "review"},
     )
     g.add_edge("review", "publish")
     g.set_entry_point("enrich")
@@ -209,14 +222,14 @@ async def main():
             "approved_platforms": ["shopify", "etsy"],
             "note": "Looks great! Add a gift-wrap option.",
         }
-        print(f"  ✅ Decision: approved for Shopify + Etsy")
+        print("  ✅ Decision: approved for Shopify + Etsy")
 
         # Resume with steward's decision
         state = await agent.resume(decision, thread_id=thread_id)
 
     # Show results
     print(f"\n{'=' * 60}")
-    print(f"  📊 FINAL REPORT")
+    print("  📊 FINAL REPORT")
     print(f"{'=' * 60}")
     print(f"  Published: {state.get('published')}")
     print(f"  Title: {state.get('title', 'N/A')[:60]}...")

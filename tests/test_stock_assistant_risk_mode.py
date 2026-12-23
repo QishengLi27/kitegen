@@ -1,16 +1,16 @@
 """Tests for the risk-mode feature (conservative / normal / aggressive).
 
-Covers the config layer (demo.paper), the numeric tool profiles
-(demo.tools), and the mode-specific agent prompts (demo.agents).
+Covers the config layer (examples.stock_assistant.paper), the numeric tool profiles
+(examples.stock_assistant.tools), and the mode-specific agent prompts (examples.stock_assistant.agents).
 """
 
 import pytest
 
-# ── demo.paper: PaperConfig + update helper ──────────────────────────────────
+# ── examples.stock_assistant.paper: PaperConfig + update helper ──────────────────────────────────
 
 
 def test_paper_config_accepts_valid_risk_modes():
-    from demo.paper import PaperConfig
+    from examples.stock_assistant.paper import PaperConfig
 
     for mode in ("conservative", "normal", "aggressive"):
         config = PaperConfig(risk_mode=mode)
@@ -18,21 +18,21 @@ def test_paper_config_accepts_valid_risk_modes():
 
 
 def test_paper_config_normalizes_risk_mode_case():
-    from demo.paper import PaperConfig
+    from examples.stock_assistant.paper import PaperConfig
 
     assert PaperConfig(risk_mode="AGGRESSIVE").risk_mode == "aggressive"
     assert PaperConfig(risk_mode=" Normal ").risk_mode == "normal"
 
 
 def test_paper_config_rejects_unknown_risk_mode():
-    from demo.paper import PaperConfig
+    from examples.stock_assistant.paper import PaperConfig
 
     with pytest.raises(ValueError, match="risk_mode"):
         PaperConfig(risk_mode="yolo")
 
 
 def test_paper_defaults_for_mode():
-    from demo.paper import paper_defaults_for_mode
+    from examples.stock_assistant.paper import paper_defaults_for_mode
 
     cons = paper_defaults_for_mode("conservative")
     norm = paper_defaults_for_mode("normal")
@@ -46,7 +46,7 @@ def test_paper_defaults_for_mode():
 
 
 def test_update_config_mode_change_adopts_profile_defaults():
-    from demo.paper import PaperConfig, update_config_from_dict
+    from examples.stock_assistant.paper import PaperConfig, update_config_from_dict
 
     current = PaperConfig()  # normal
     updated = update_config_from_dict(current, {"risk_mode": "aggressive"})
@@ -61,7 +61,7 @@ def test_update_config_mode_change_adopts_profile_defaults():
 
 
 def test_update_config_explicit_values_beat_mode_defaults():
-    from demo.paper import PaperConfig, update_config_from_dict
+    from examples.stock_assistant.paper import PaperConfig, update_config_from_dict
 
     current = PaperConfig()
     updated = update_config_from_dict(
@@ -78,7 +78,7 @@ def test_update_config_explicit_values_beat_mode_defaults():
 
 
 def test_update_config_same_mode_keeps_custom_params():
-    from demo.paper import PaperConfig, update_config_from_dict
+    from examples.stock_assistant.paper import PaperConfig, update_config_from_dict
 
     current = PaperConfig(risk_mode="aggressive", max_position_pct=0.5, stop_loss_pct=0.25)
     updated = update_config_from_dict(current, {"risk_mode": "aggressive"})
@@ -89,16 +89,16 @@ def test_update_config_same_mode_keeps_custom_params():
 
 
 def test_update_config_rejects_unknown_mode():
-    from demo.paper import PaperConfig, update_config_from_dict
+    from examples.stock_assistant.paper import PaperConfig, update_config_from_dict
 
     with pytest.raises(ValueError, match="risk_mode"):
         update_config_from_dict(PaperConfig(), {"risk_mode": "yolo"})
 
 
 def test_config_roundtrip_persists_risk_mode(tmp_path, monkeypatch):
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
 
-    from demo.paper import PaperConfig, load_config, save_config
+    from examples.stock_assistant.paper import PaperConfig, load_config, save_config
 
     save_config(PaperConfig(risk_mode="conservative", check_interval_min=7))
     loaded = load_config()
@@ -108,29 +108,29 @@ def test_config_roundtrip_persists_risk_mode(tmp_path, monkeypatch):
 
 def test_load_config_risk_mode_env_fallback(tmp_path, monkeypatch):
     """A fresh config file (or none) falls back to the RISK_MODE env var."""
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
     monkeypatch.setenv("RISK_MODE", "aggressive")
 
-    from demo.paper import load_config
+    from examples.stock_assistant.paper import load_config
 
     assert load_config().risk_mode == "aggressive"
 
 
 def test_load_config_risk_mode_file_wins_over_env(tmp_path, monkeypatch):
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
     monkeypatch.setenv("RISK_MODE", "aggressive")
 
-    from demo.paper import PaperConfig, load_config, save_config
+    from examples.stock_assistant.paper import PaperConfig, load_config, save_config
 
     save_config(PaperConfig(risk_mode="conservative"))
     assert load_config().risk_mode == "conservative"
 
 
-# ── demo.tools: risk profiles + context ─────────────────────────────────────
+# ── examples.stock_assistant.tools: risk profiles + context ─────────────────────────────────────
 
 
 def test_risk_profiles_ordering():
-    from demo.tools import RISK_PROFILES
+    from examples.stock_assistant.tools import RISK_PROFILES
 
     # Aggressive risks more per trade and triggers signals more easily
     assert (
@@ -153,7 +153,7 @@ def test_risk_profiles_ordering():
 
 
 def test_set_get_risk_mode_roundtrip():
-    from demo.tools import get_risk_mode, set_risk_mode
+    from examples.stock_assistant.tools import get_risk_mode, set_risk_mode
 
     original = get_risk_mode()
     try:
@@ -166,14 +166,14 @@ def test_set_get_risk_mode_roundtrip():
 
 
 def test_set_risk_mode_rejects_unknown():
-    from demo.tools import set_risk_mode
+    from examples.stock_assistant.tools import set_risk_mode
 
     with pytest.raises(ValueError, match="risk_mode"):
         set_risk_mode("yolo")
 
 
 def test_risk_profile_helpers():
-    from demo.tools import risk_profile
+    from examples.stock_assistant.tools import risk_profile
 
     assert risk_profile("aggressive")["risk_pct"] == 2.0
     assert risk_profile("normal")["risk_pct"] == 1.0
@@ -182,17 +182,17 @@ def test_risk_profile_helpers():
     assert risk_profile("yolo")["risk_pct"] == 1.0
 
 
-# ── demo.agents: mode-specific prompts ───────────────────────────────────────
+# ── examples.stock_assistant.agents: mode-specific prompts ───────────────────────────────────────
 
 
 def test_risk_mode_instructions_exist_for_all_modes():
-    from demo.agents import RISK_MODE_INSTRUCTIONS
+    from examples.stock_assistant.agents import RISK_MODE_INSTRUCTIONS
 
     assert set(RISK_MODE_INSTRUCTIONS) == {"conservative", "normal", "aggressive"}
 
 
 def test_make_agents_embeds_mode_in_goals():
-    from demo.agents import make_agents
+    from examples.stock_assistant.agents import make_agents
 
     for mode, keyword in (
         ("conservative", "CONSERVATIVE"),
@@ -206,7 +206,7 @@ def test_make_agents_embeds_mode_in_goals():
 
 
 def test_make_agents_personalities_differ_by_mode():
-    from demo.agents import make_agents
+    from examples.stock_assistant.agents import make_agents
 
     personalities = {
         mode: make_agents(mode)[0].personality for mode in ("conservative", "normal", "aggressive")
@@ -215,7 +215,7 @@ def test_make_agents_personalities_differ_by_mode():
 
 
 def test_build_pipeline_for_each_mode():
-    from demo.agents import build_pipeline
+    from examples.stock_assistant.agents import build_pipeline
 
     for mode in ("conservative", "normal", "aggressive"):
         compiled, saver = build_pipeline(mode)
@@ -224,7 +224,7 @@ def test_build_pipeline_for_each_mode():
 
 
 def test_pipelines_exist_for_all_modes():
-    from demo.agents import PIPELINES, get_pipeline
+    from examples.stock_assistant.agents import PIPELINES, get_pipeline
 
     assert set(PIPELINES) == {"conservative", "normal", "aggressive"}
     # get_pipeline returns the mode's cached pipeline

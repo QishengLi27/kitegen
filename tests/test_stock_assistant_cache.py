@@ -1,6 +1,6 @@
-"""Tests for demo.cache — research report caching."""
+"""Tests for examples.stock_assistant.cache — research report caching."""
 
-from demo import cache
+from examples.stock_assistant import cache
 
 
 async def test_cache_roundtrip_and_stale(monkeypatch, tmp_path):

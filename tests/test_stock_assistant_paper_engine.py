@@ -1,31 +1,33 @@
-"""Tests for demo.paper_engine — tick orchestration and rule enforcement."""
+"""Tests for examples.stock_assistant.paper_engine — tick orchestration and rule enforcement."""
 
 import asyncio
 
 import pytest
 
-from demo.paper import PaperAccount, PaperPosition
+from examples.stock_assistant.paper import PaperAccount, PaperPosition
 
 
 @pytest.fixture
 def isolated(tmp_path, monkeypatch):
     """Isolate paper data dir + patch signal/LLM/research dependencies."""
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
-    monkeypatch.setattr("demo.paper_engine.compute_signal", _FakeSignal())
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper_engine.compute_signal", _FakeSignal())
     # Deterministic market-hours: everything tradable (tests run at any hour)
     monkeypatch.setattr(
-        "demo.paper_engine.is_symbol_tradable",
+        "examples.stock_assistant.paper_engine.is_symbol_tradable",
         lambda symbol, now=None: (True, ""),
     )
     # Research always cache-hits — tests never touch the LLM or real cache files
     monkeypatch.setattr(
-        "demo.paper_engine.get_cached_research",
+        "examples.stock_assistant.paper_engine.get_cached_research",
         lambda symbol: {"report": "cached research report", "generated_at": "2026-08-17T10:00:00"},
     )
-    monkeypatch.setattr("demo.paper_engine.cache_research", lambda symbol, report: None)
+    monkeypatch.setattr(
+        "examples.stock_assistant.paper_engine.cache_research", lambda symbol, report: None
+    )
     # Explicit universe — otherwise get_universe falls back to the real
     # portfolio on disk, which tests must never depend on
-    from demo.paper import PaperConfig, save_config
+    from examples.stock_assistant.paper import PaperConfig, save_config
 
     save_config(PaperConfig(enabled_symbols=["TEST"]))
     return monkeypatch
@@ -49,7 +51,7 @@ class _FakeTrader:
 def _set_decisions(monkeypatch, decisions):
     trader = _FakeTrader()
     trader.output = decisions
-    monkeypatch.setattr("demo.paper_engine.paper_trader", trader)
+    monkeypatch.setattr("examples.stock_assistant.paper_engine.paper_trader", trader)
     return trader
 
 
@@ -58,7 +60,7 @@ def _set_prices(monkeypatch, mapping):
         return {s: mapping.get(s) for s in symbols}
 
     # monitor._fetch_all is a SYNC function (runs in threads) — match it
-    monkeypatch.setattr("demo.paper_engine._fetch_all", _fetch_all)
+    monkeypatch.setattr("examples.stock_assistant.paper_engine._fetch_all", _fetch_all)
 
 
 def test_forced_stop_loss_liquidates_position(isolated, monkeypatch):
@@ -73,12 +75,12 @@ def test_forced_stop_loss_liquidates_position(isolated, monkeypatch):
     )
     acct.save()
 
-    from demo.paper_engine import TradeDecisions
+    from examples.stock_assistant.paper_engine import TradeDecisions
 
     _set_decisions(monkeypatch, TradeDecisions(decisions=[]))
     _set_prices(monkeypatch, {"TEST": {"price": 80.0, "chg": 0.0}})  # < 100*(1-0.08)
 
-    from demo.paper_engine import paper_tick
+    from examples.stock_assistant.paper_engine import paper_tick
 
     summary = asyncio.run(paper_tick(force=True))
 
@@ -98,7 +100,7 @@ def test_zero_price_decision_is_blocked(isolated, monkeypatch):
     acct.cash = 100_000
     acct.save()
 
-    from demo.paper_engine import TradeDecision, TradeDecisions
+    from examples.stock_assistant.paper_engine import TradeDecision, TradeDecisions
 
     _set_decisions(
         monkeypatch,
@@ -110,7 +112,7 @@ def test_zero_price_decision_is_blocked(isolated, monkeypatch):
     )
     _set_prices(monkeypatch, {"TEST": {"price": 0.0, "chg": 0.0}})
 
-    from demo.paper_engine import paper_tick
+    from examples.stock_assistant.paper_engine import paper_tick
 
     summary = asyncio.run(paper_tick(force=True))
 
@@ -125,7 +127,7 @@ def test_research_cache_miss_generates_and_caches(isolated, monkeypatch):
     acct.cash = 100_000
     acct.save()
 
-    from demo.paper_engine import TradeDecisions
+    from examples.stock_assistant.paper_engine import TradeDecisions
 
     _set_decisions(monkeypatch, TradeDecisions(decisions=[]))
     _set_prices(monkeypatch, {"TEST": {"price": 10.0, "chg": 0.0}})
@@ -133,20 +135,24 @@ def test_research_cache_miss_generates_and_caches(isolated, monkeypatch):
     cached_reports = []
     generated_inputs = []
 
-    monkeypatch.setattr("demo.paper_engine.get_cached_research", lambda symbol: None)
+    monkeypatch.setattr(
+        "examples.stock_assistant.paper_engine.get_cached_research", lambda symbol: None
+    )
 
     class _FakeResearcher:
         async def execute(self, state):
             generated_inputs.append(state["input"])
             return {"output": "fresh research: bullish regime, support 9.5"}
 
-    monkeypatch.setattr("demo.paper_engine.market_researcher", _FakeResearcher())
     monkeypatch.setattr(
-        "demo.paper_engine.cache_research",
+        "examples.stock_assistant.paper_engine.market_researcher", _FakeResearcher()
+    )
+    monkeypatch.setattr(
+        "examples.stock_assistant.paper_engine.cache_research",
         lambda symbol, report: cached_reports.append((symbol, report)),
     )
 
-    from demo.paper_engine import paper_tick
+    from examples.stock_assistant.paper_engine import paper_tick
 
     summary = asyncio.run(paper_tick(force=True))
 
@@ -162,11 +168,11 @@ def test_market_closed_blocks_decision(isolated, monkeypatch):
     acct.cash = 100_000
     acct.save()
 
-    from demo.paper import PaperConfig, save_config
+    from examples.stock_assistant.paper import PaperConfig, save_config
 
     save_config(PaperConfig(enabled_symbols=["000725.SZ"]))
 
-    from demo.paper_engine import TradeDecision, TradeDecisions
+    from examples.stock_assistant.paper_engine import TradeDecision, TradeDecisions
 
     _set_decisions(
         monkeypatch,
@@ -178,11 +184,11 @@ def test_market_closed_blocks_decision(isolated, monkeypatch):
     )
     _set_prices(monkeypatch, {"000725.SZ": {"price": 6.08, "chg": 0.0}})
     monkeypatch.setattr(
-        "demo.paper_engine.is_symbol_tradable",
+        "examples.stock_assistant.paper_engine.is_symbol_tradable",
         lambda symbol, now=None: (False, "CN market closed (22:00)"),
     )
 
-    from demo.paper_engine import paper_tick
+    from examples.stock_assistant.paper_engine import paper_tick
 
     summary = asyncio.run(paper_tick(force=True))
 
@@ -200,17 +206,17 @@ def test_universe_aware_hours_skip(isolated, monkeypatch):
     acct.cash = 100_000
     acct.save()
 
-    from demo.paper import PaperConfig, save_config
+    from examples.stock_assistant.paper import PaperConfig, save_config
 
     save_config(PaperConfig(enabled_symbols=["000725.SZ"]))
 
     # Global gate passes (some market open), but the symbol's market is closed
     monkeypatch.setattr(
-        "demo.paper_engine.is_trading_time",
+        "examples.stock_assistant.paper_engine.is_trading_time",
         lambda now=None: (True, ""),
     )
     monkeypatch.setattr(
-        "demo.paper_engine.is_symbol_tradable",
+        "examples.stock_assistant.paper_engine.is_symbol_tradable",
         lambda symbol, now=None: (False, "CN market closed (22:00)"),
     )
 
@@ -221,9 +227,9 @@ def test_universe_aware_hours_skip(isolated, monkeypatch):
         fetch_calls.append(list(symbols))
         return {s: {"price": 6.08, "chg": 0.0} for s in symbols}
 
-    monkeypatch.setattr("demo.paper_engine._fetch_all", fake_fetch)
+    monkeypatch.setattr("examples.stock_assistant.paper_engine._fetch_all", fake_fetch)
 
-    from demo.paper_engine import paper_tick
+    from examples.stock_assistant.paper_engine import paper_tick
 
     summary = asyncio.run(paper_tick(force=False))
 
@@ -234,7 +240,7 @@ def test_universe_aware_hours_skip(isolated, monkeypatch):
 
 def test_tick_lock_serializes_concurrent_ticks(isolated, monkeypatch):
     """Manual + worker ticks overlap — the lock must serialize them."""
-    import demo.paper_engine as engine
+    import examples.stock_assistant.paper_engine as engine
 
     call_order = []
 

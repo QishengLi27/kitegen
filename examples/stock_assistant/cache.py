@@ -1,4 +1,4 @@
-"""demo.cache — Research report cache.
+"""examples.stock_assistant.cache — Research report cache.
 
 Separates the slow, cacheable research report from the real-time advice
 stage. A research report (company picture, trend regime) changes on a

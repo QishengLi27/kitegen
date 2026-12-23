@@ -501,8 +501,8 @@ def calculate_position_size(
         risk_pct: Percent of portfolio equity to risk on this trade.
             Defaults to the active risk-mode profile (0.5% / 1.0% / 2.0%).
     """
-    from demo.portfolio import load_portfolio
-    from demo.tools import fetch_stock
+    from examples.stock_assistant.portfolio import load_portfolio
+    from examples.stock_assistant.tools import fetch_stock
 
     if entry <= stop:
         return "Invalid plan: stop must be below entry price for a long position."

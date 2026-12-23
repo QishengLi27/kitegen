@@ -13,10 +13,10 @@ dist/
 
 # Frontend
 node_modules/
-demo/frontend/dist/
+examples/stock_assistant/frontend/dist/
 
 # Personal data — real portfolio, alerts, monitor state
-demo/data/
+examples/stock_assistant/data/
 
 # Claude Code personal settings (permissions are machine-specific)
 .claude/settings.local.json

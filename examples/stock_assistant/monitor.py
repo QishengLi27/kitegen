@@ -1,4 +1,4 @@
-"""demo.monitor — Market monitoring engine.
+"""examples.stock_assistant.monitor — Market monitoring engine.
 
 Monitors three event types:
 1. Stop-loss / take-profit triggers — position price crosses user-set levels
@@ -27,8 +27,8 @@ from pathlib import Path
 from typing import Any
 
 import kitegen as kg
-from demo.portfolio import load_portfolio
-from demo.tools import fetch_stock
+from examples.stock_assistant.portfolio import load_portfolio
+from examples.stock_assistant.tools import fetch_stock
 
 logger = logging.getLogger("kitegen.monitor")
 
@@ -249,7 +249,7 @@ async def generate_briefing(force: bool = False) -> Alert | None:
                     logger.info("[monitor] briefing already generated today, skipping")
                     return None
 
-        from demo.agents import portfolio_analyst
+        from examples.stock_assistant.agents import portfolio_analyst
 
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         result = await portfolio_analyst.run(

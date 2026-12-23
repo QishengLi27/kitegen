@@ -20,12 +20,12 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install
-        run: pip install -e ".[dev,demo,pydantic,psycopg]"
+        run: pip install -e ".[dev,examples,stock,pydantic,psycopg]"
 
       - name: Ruff (lint + format)
         run: |
-          ruff check src tests demo
-          ruff format --check src tests demo
+          ruff check src tests examples
+          ruff format --check src tests examples
 
       - name: Mypy
         run: mypy src/kitegen

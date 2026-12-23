@@ -31,8 +31,8 @@ On top of chat:
 cd kitegen                      # repo root
 python -m venv venv && source venv/bin/activate
 pip install -e .                # the framework
-pip install -r demo/requirements.txt
-cp demo/.env.example demo/.env  # add your API key + model
+pip install -r examples/stock_assistant/requirements.txt
+cp examples/stock_assistant/.env.example examples/stock_assistant/.env  # add your API key + model
 ```
 
 `.env` configuration:
@@ -56,7 +56,7 @@ WEBHOOK_URL=...                       # alerts also POST here (DingTalk/Feishu/S
 PYTHONPATH=. python -m uvicorn demo.backend:app --port 8000
 
 # Terminal 2 — frontend
-cd demo/frontend && npm install && npm run dev
+cd examples/stock_assistant/frontend && npm install && npm run dev
 # open http://localhost:5173
 ```
 
@@ -87,7 +87,7 @@ Symbol resolution order: direct code → static name map → smartbox search.
 ## Project structure
 
 ```
-demo/
+examples/stock_assistant/
   agents.py      3 agents + pipeline graph (research → strategy → advice)
   tools.py       market data (Tencent/YahooQuery), technicals, position sizing
   portfolio.py   Portfolio/Position models, JSON persistence

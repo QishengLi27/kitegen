@@ -23,7 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 pydantic = ["pydantic>=2.0"]
 psycopg = ["psycopg>=3.0"]
-demo = [
+stock = [
     "fastapi>=0.100",
     "uvicorn>=0.23",
     "requests>=2.31",

@@ -1,10 +1,10 @@
-"""Tests for demo.backend helpers, especially the /chat SSE stream."""
+"""Tests for examples.stock_assistant.backend helpers, especially the /chat SSE stream."""
 
 import asyncio
 import json
 
 import kitegen as kg
-from demo.backend import Session, _chat_event_stream, update_paper_config
+from examples.stock_assistant.backend import Session, _chat_event_stream, update_paper_config
 
 
 class _FakeRequest:
@@ -162,8 +162,8 @@ def _run_coro(coro):
 
 
 def test_paper_config_accepts_risk_mode(monkeypatch, tmp_path):
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
-    from demo.paper import load_config
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
+    from examples.stock_assistant.paper import load_config
 
     resp = _run_coro(update_paper_config(_FakeRequest({"risk_mode": "aggressive"})))
 
@@ -176,8 +176,8 @@ def test_paper_config_accepts_risk_mode(monkeypatch, tmp_path):
 
 
 def test_paper_config_explicit_values_beat_mode_defaults(monkeypatch, tmp_path):
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
-    from demo.paper import load_config
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
+    from examples.stock_assistant.paper import load_config
 
     resp = _run_coro(
         update_paper_config(
@@ -198,7 +198,7 @@ def test_paper_config_explicit_values_beat_mode_defaults(monkeypatch, tmp_path):
 
 
 def test_paper_config_rejects_unknown_mode(monkeypatch, tmp_path):
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
 
     resp = _run_coro(update_paper_config(_FakeRequest({"risk_mode": "yolo"})))
     assert resp["status"] == "error"

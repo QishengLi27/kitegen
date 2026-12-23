@@ -4,8 +4,8 @@ The agent reads your portfolio, fetches price/fundamental/technical data,
 and gives trading suggestions for the coming days and weeks.
 
 Setup:
-    cp demo/.env.example demo/.env   # add your API keys
-    pip install -r demo/requirements.txt
+    cp examples/stock_assistant/.env.example demo/.env   # add your API keys
+    pip install -r examples/stock_assistant/requirements.txt
 
 Run:
     PYTHONPATH=. python -m uvicorn demo.backend:app --port 8000
@@ -35,17 +35,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 import kitegen as kg
-from demo.agents import get_pipeline, llm_tracker
+from examples.stock_assistant.agents import get_pipeline, llm_tracker
 
 # Market monitoring
-from demo.monitor import DATA_DIR, _save_json, load_alerts, start_monitor
-from demo.portfolio import (
+from examples.stock_assistant.monitor import DATA_DIR, _save_json, load_alerts, start_monitor
+from examples.stock_assistant.portfolio import (
     Position,
     ensure_sample_portfolio,
     load_portfolio,
     save_portfolio,
 )
-from demo.tools import resolve_symbol, set_risk_mode
+from examples.stock_assistant.tools import resolve_symbol, set_risk_mode
 
 # Enable kitegen debug logs
 logging.basicConfig(
@@ -88,7 +88,7 @@ async def _start_monitor():
     _asyncio.create_task(start_monitor())
     _asyncio.create_task(_autosave_usage())
     try:
-        from demo.paper_engine import start_paper_trader
+        from examples.stock_assistant.paper_engine import start_paper_trader
 
         _asyncio.create_task(start_paper_trader())
     except Exception:
@@ -110,7 +110,7 @@ async def _autosave_usage() -> None:
 def save_usage() -> None:
     """Write the token tracker to data/usage.json."""
 
-    from demo.agents import llm_tracker
+    from examples.stock_assistant.agents import llm_tracker
 
     path = DATA_DIR / "usage.json"
     _save_json(path, llm_tracker.to_dict())
@@ -170,7 +170,7 @@ async def trigger_briefing(force: bool = False):
 
     Returns the existing briefing if already generated today; ?force=1 regenerates.
     """
-    from demo.monitor import generate_briefing
+    from examples.stock_assistant.monitor import generate_briefing
 
     try:
         alert = await generate_briefing(force=force)
@@ -377,7 +377,7 @@ async def health():
 @app.get("/portfolio")
 async def get_portfolio():
     """Return the current portfolio with live prices."""
-    from demo.monitor import _fetch_all  # parallel + per-symbol timeout
+    from examples.stock_assistant.monitor import _fetch_all  # parallel + per-symbol timeout
 
     portfolio = load_portfolio("default")
     fetched = _fetch_all(list(portfolio.positions.keys()))
@@ -443,7 +443,7 @@ async def remove_position(symbol: str):
 @app.get("/paper")
 async def get_paper_account():
     """Paper account summary: equity curve, positions, recent trades."""
-    from demo.paper import PaperAccount, load_config
+    from examples.stock_assistant.paper import PaperAccount, load_config
 
     account = PaperAccount.load()
     return {
@@ -469,7 +469,7 @@ async def run_paper_tick(force: bool = False):
 
     With ?force=1, trading-hours restrictions are bypassed (for testing).
     """
-    from demo.paper_engine import paper_tick
+    from examples.stock_assistant.paper_engine import paper_tick
 
     try:
         summary = await paper_tick(force=force)
@@ -486,7 +486,7 @@ async def update_paper_config(request: Request):
     (max_position_pct, stop_loss_pct) adopt the mode's recommended profile
     unless the request provides them explicitly.
     """
-    from demo.paper import load_config, save_config, update_config_from_dict
+    from examples.stock_assistant.paper import load_config, save_config, update_config_from_dict
 
     data = await request.json()
     current = load_config()
@@ -518,7 +518,7 @@ async def update_paper_config(request: Request):
 @app.post("/paper/reset")
 async def reset_paper_account():
     """Reset the paper account to the configured initial capital."""
-    from demo.paper import PaperAccount
+    from examples.stock_assistant.paper import PaperAccount
 
     account = PaperAccount.load()
     account.reset()

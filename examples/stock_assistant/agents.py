@@ -14,8 +14,8 @@ from __future__ import annotations
 import contextlib
 
 import kitegen as kg
-from demo.portfolio import Position, load_portfolio
-from demo.tools import (
+from examples.stock_assistant.portfolio import Position, load_portfolio
+from examples.stock_assistant.tools import (
     calculate_position_size,
     compute_signal,
     get_fundamentals,
@@ -133,7 +133,7 @@ def record_position(symbol: str, shares: float, cost_basis: float) -> str:
         "I hold 50 shares of 600519.SS at 1600 cost" -> record_position("600519.SS", 50, 1600)
         "Bought 200 shares of Tencent 0700.HK at 375" -> record_position("0700.HK", 200, 375)
     """
-    from demo.portfolio import load_portfolio, save_portfolio
+    from examples.stock_assistant.portfolio import load_portfolio, save_portfolio
 
     symbol = _normalize_symbol(symbol)
     if shares <= 0 or cost_basis <= 0:
@@ -157,7 +157,7 @@ def remove_position(symbol: str) -> str:
         "I sold all my AAPL" -> remove_position("AAPL")
         "Sold out of NVDA" -> remove_position("NVDA")
     """
-    from demo.portfolio import load_portfolio, save_portfolio
+    from examples.stock_assistant.portfolio import load_portfolio, save_portfolio
 
     symbol = _normalize_symbol(symbol)
     portfolio = load_portfolio("default")
@@ -178,7 +178,7 @@ def set_stop_loss(symbol: str, price: float) -> str:
         "Set AAPL stop at 180" -> set_stop_loss("AAPL", 180)
         "Set a 1250 stop loss on Moutai" -> set_stop_loss("600519.SS", 1250)
     """
-    from demo.portfolio import load_portfolio, save_portfolio
+    from examples.stock_assistant.portfolio import load_portfolio, save_portfolio
 
     symbol = _normalize_symbol(symbol)
     portfolio = load_portfolio("default")
@@ -203,7 +203,7 @@ def set_take_profit(symbol: str, price: float) -> str:
         "NVDA target 250" -> set_take_profit("NVDA", 250)
         "Take profit on Tencent at 500" -> set_take_profit("0700.HK", 500)
     """
-    from demo.portfolio import load_portfolio, save_portfolio
+    from examples.stock_assistant.portfolio import load_portfolio, save_portfolio
 
     symbol = _normalize_symbol(symbol)
     portfolio = load_portfolio("default")
@@ -389,7 +389,7 @@ async def _research_node(state: dict, researcher: kg.Agent) -> dict:
     The cache holds the research TEXT only; later stages still fetch fresh
     prices/indicators, so cached research never means stale advice.
     """
-    from demo.cache import cache_research, get_cached_research
+    from examples.stock_assistant.cache import cache_research, get_cached_research
 
     symbol = state.get("symbol")
     force = bool(state.get("force_research"))

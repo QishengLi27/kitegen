@@ -6,7 +6,7 @@ must be marked side_effect=True so plan-time filtering can keep mutations
 out of read-only analysis nodes.
 """
 
-from demo import agents, tools
+from examples.stock_assistant import agents, tools
 
 ALL_TOOLS = [
     tools.lookup_stock,

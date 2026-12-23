@@ -1,4 +1,4 @@
-"""demo.paper_engine — Paper trading engine.
+"""examples.stock_assistant.paper_engine — Paper trading engine.
 
 One tick:
   1. Fetch prices + compute_signal for the universe
@@ -20,17 +20,17 @@ import logging
 from datetime import date
 
 import kitegen as kg
-from demo.agents import RISK_MODE_INSTRUCTIONS, _get_llm, market_researcher
-from demo.cache import cache_research, get_cached_research
-from demo.monitor import _fetch_all
-from demo.paper import (
+from examples.stock_assistant.agents import RISK_MODE_INSTRUCTIONS, _get_llm, market_researcher
+from examples.stock_assistant.cache import cache_research, get_cached_research
+from examples.stock_assistant.monitor import _fetch_all
+from examples.stock_assistant.paper import (
     PaperAccount,
     get_universe,
     is_symbol_tradable,
     is_trading_time,
     load_config,
 )
-from demo.tools import compute_signal, set_risk_mode
+from examples.stock_assistant.tools import compute_signal, set_risk_mode
 
 try:
     from pydantic import BaseModel, Field

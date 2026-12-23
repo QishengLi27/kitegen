@@ -1,10 +1,10 @@
-"""Tests for demo.paper — virtual account, T+1, config."""
+"""Tests for examples.stock_assistant.paper — virtual account, T+1, config."""
 
 from datetime import date
 
 import pytest
 
-from demo.paper import PaperAccount, PaperConfig
+from examples.stock_assistant.paper import PaperAccount, PaperConfig
 
 
 def _fresh_account(cash=100_000.0) -> PaperAccount:
@@ -103,7 +103,7 @@ def test_sell_zero_means_entire_position():
 
 
 def test_config_roundtrip(tmp_path, monkeypatch):
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
 
     config = PaperConfig(
         initial_capital=123_456,
@@ -111,7 +111,7 @@ def test_config_roundtrip(tmp_path, monkeypatch):
         t_plus_1=False,
         enabled_symbols=["AAPL", "0700.HK"],
     )
-    from demo.paper import load_config, save_config
+    from examples.stock_assistant.paper import load_config, save_config
 
     save_config(config)
 
@@ -123,7 +123,7 @@ def test_config_roundtrip(tmp_path, monkeypatch):
 
 
 def test_account_save_load_roundtrip(tmp_path, monkeypatch):
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
 
     acct = _fresh_account()
     acct.buy("AAPL", 10, 150.0, "buy", fee_rate=0.0)
@@ -143,7 +143,7 @@ def test_account_save_load_roundtrip(tmp_path, monkeypatch):
 def test_trading_time_sessions():
     from datetime import datetime
 
-    from demo.paper import is_trading_time
+    from examples.stock_assistant.paper import is_trading_time
 
     # 2026-08-17 is a Monday
     in_session, _ = is_trading_time(datetime(2026, 8, 17, 10, 0))  # A-share morning
@@ -159,7 +159,7 @@ def test_trading_time_sessions():
 def test_trading_time_outside_sessions():
     from datetime import datetime
 
-    from demo.paper import is_trading_time
+    from examples.stock_assistant.paper import is_trading_time
 
     for hour, minute in [(5, 0), (7, 0), (8, 30), (12, 30), (17, 0), (19, 0), (20, 0)]:
         in_session, why = is_trading_time(datetime(2026, 8, 17, hour, minute))
@@ -170,7 +170,7 @@ def test_trading_time_outside_sessions():
 def test_trading_time_weekend():
     from datetime import datetime
 
-    from demo.paper import is_trading_time
+    from examples.stock_assistant.paper import is_trading_time
 
     # 2026-08-15 is a Saturday, 10:00 would otherwise be a session
     in_session, why = is_trading_time(datetime(2026, 8, 15, 10, 0))
@@ -181,7 +181,7 @@ def test_trading_time_weekend():
 def test_trading_time_session_boundaries():
     from datetime import datetime
 
-    from demo.paper import is_trading_time
+    from examples.stock_assistant.paper import is_trading_time
 
     in_session, _ = is_trading_time(datetime(2026, 8, 17, 9, 30))  # open
     assert in_session is True
@@ -195,7 +195,7 @@ def test_is_symbol_tradable_per_market():
     """Per-symbol sessions: A-share can't trade during US hours, etc."""
     from datetime import datetime
 
-    from demo.paper import is_symbol_tradable
+    from examples.stock_assistant.paper import is_symbol_tradable
 
     # 22:00 Beijing — US open, A-share/HK closed
     ok, _ = is_symbol_tradable("AAPL", datetime(2026, 8, 17, 22, 0))
@@ -220,7 +220,7 @@ def test_is_symbol_tradable_per_market():
 
 def test_rebuild_trader_memory_from_trades(tmp_path, monkeypatch):
     """Restart simulation: memory is rebuilt from the persisted trade ledger."""
-    monkeypatch.setattr("demo.paper.DATA_DIR", tmp_path)
+    monkeypatch.setattr("examples.stock_assistant.paper.DATA_DIR", tmp_path)
 
     # Make some trades in a previous "session"
     acct = _fresh_account(cash=1_000_000)
@@ -228,7 +228,7 @@ def test_rebuild_trader_memory_from_trades(tmp_path, monkeypatch):
     acct.buy("300750.SZ", 100, 400.0, "bullish regime", fee_rate=0.0)
     acct.save()
 
-    from demo.paper_engine import paper_trader, rebuild_trader_memory
+    from examples.stock_assistant.paper_engine import paper_trader, rebuild_trader_memory
 
     # Fresh memory (as after a restart)
     paper_trader.memory.clear()

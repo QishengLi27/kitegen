@@ -1,11 +1,11 @@
-"""demo.paper — Paper trading account, config, and persistence.
+"""examples.stock_assistant.paper — Paper trading account, config, and persistence.
 
 A virtual trading account isolated from the user's real portfolio
-(demo/data/paper/). The engine enforces configurable rules:
+(examples/stock_assistant/data/paper/). The engine enforces configurable rules:
 T+1 (A-shares bought today sellable tomorrow), position caps, and
 forced stop-losses.
 
-Files (all gitignored under demo/data/):
+Files (all gitignored under examples/stock_assistant/data/):
     paper/account.json   virtual cash + positions + equity snapshots
     paper/config.json    editable config (restart or POST to apply)
     paper/trades.json    every simulated trade with decision rationale
@@ -393,6 +393,6 @@ def get_universe(config: PaperConfig) -> list[str]:
     """Symbols the paper trader may trade. Default: the real portfolio's symbols."""
     if config.enabled_symbols:
         return [s.upper().strip() for s in config.enabled_symbols if s.strip()]
-    from demo.portfolio import load_portfolio
+    from examples.stock_assistant.portfolio import load_portfolio
 
     return list(load_portfolio("default").positions.keys())

@@ -5,7 +5,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: kitegen-demo
+    container_name: kitegen-stock-assistant
     restart: unless-stopped
     expose:
       - "8000"
@@ -24,7 +24,7 @@ services:
       - WEBHOOK_URL=${WEBHOOK_URL:-}
     volumes:
       # Persist positions, alerts, trade history, usage stats, paper account/config
-      - ./demo/data:/app/demo/data
+      - ./examples/stock_assistant/data:/app/examples/stock_assistant/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -43,7 +43,7 @@ services:
       # - "443:443"  # uncomment when HTTPS is enabled
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./demo/frontend/dist:/usr/share/nginx/html:ro  # frontend build output
+      - ./examples/stock_assistant/frontend/dist:/usr/share/nginx/html:ro  # frontend build output
       # - ./cert:/etc/nginx/cert:ro  # uncomment when HTTPS is enabled
     depends_on:
       - kitegen

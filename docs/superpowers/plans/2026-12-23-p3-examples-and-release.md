@@ -1,7 +1,7 @@
 # P3 Examples, Docs & v0.2 Release Prep — Implementation Spec
 
 **Date:** 2026-12-23
-**Status:** Approved
+**Status:** Done
 **Implements:** P3 of `docs/superpowers/specs/2026-12-20-patterns-library-design.md` §6.
 **Validated by:** real-LLM smoke run (2026-12-23, Kimi k3-256k, 2 research rounds, 9 235 tokens, live token stream + branch paths + budget all correct).
 **Gates:** `ruff check` + `ruff format --check` + `mypy` + `pytest` green; kernel coverage ≥ 80%.

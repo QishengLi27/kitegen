@@ -30,7 +30,9 @@ if TYPE_CHECKING:
 
 # ── Types ────────────────────────────────────────────────────────────────
 
-NodeFn = Callable[[dict], Awaitable[dict]]
+# Node callables are arity-aware: one argument receives just state, two
+# arguments receive (state, Context). Runnables are also accepted.
+NodeFn = Callable[[dict], Awaitable[dict]] | Callable[[dict, Context], Awaitable[dict]]
 RouterFn = Callable[[dict], str]
 
 
@@ -91,8 +93,8 @@ class Graph:
         elif not asyncio.iscoroutinefunction(fn):
 
             async def _wrapper(state: dict) -> dict:
-                # fn is sync here (checked above); mypy only sees NodeFn
-                return fn(state)  # type: ignore[return-value]
+                # fn is a sync 1-arg callable here (checked above)
+                return fn(state)  # type: ignore[return-value,call-arg]
 
             self._nodes[name] = _wrapper
         else:

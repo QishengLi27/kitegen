@@ -29,6 +29,7 @@ from kitegen.core import (
     NodeError,
     NodeStart,
     NodeTrace,
+    Runnable,
     as_budget,
     as_executable,
 )
@@ -50,8 +51,13 @@ _current_path: contextvars.ContextVar[str] = contextvars.ContextVar(
 )
 
 
-class Agent:
-    """Runnable agent. Execute the graph with invoke(), supports interrupt/resume."""
+class Agent(Runnable):
+    """Runnable compiled graph.
+
+    Execute with ``invoke()``/``invoke_stream()`` (checkpoint-aware), with
+    the ``Runnable`` conveniences ``run()``/``stream()``, or nested as a
+    graph node via ``execute()``. Supports interrupt/resume.
+    """
 
     def __init__(
         self,

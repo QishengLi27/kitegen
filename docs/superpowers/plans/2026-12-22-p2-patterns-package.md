@@ -1,7 +1,7 @@
 # P2 Patterns Package — Implementation Spec
 
 **Date:** 2026-12-22
-**Status:** Approved
+**Status:** Done (P2.1–P2.5 all landed; see git history from 2026-12-23)
 **Implements:** §5 of `docs/superpowers/specs/2026-12-20-patterns-library-design.md` (react / router / deep_research / plan_execute / reflection), on the hardened kernel (P0–P1 done).
 **Gates:** `ruff check` + `ruff format --check` + `mypy` + `pytest` green; kernel coverage stays ≥ 80%; patterns themselves are tested like kernel code.
 

@@ -12,9 +12,10 @@ Usage:
     result = await agent.run({"input": "..."})
 """
 
+from kitegen.patterns.deep_research import deep_research
 from kitegen.patterns.plan_execute import plan_execute
 from kitegen.patterns.react import react
 from kitegen.patterns.reflection import reflection
 from kitegen.patterns.router import router
 
-__all__ = ["plan_execute", "react", "reflection", "router"]
+__all__ = ["deep_research", "plan_execute", "react", "reflection", "router"]

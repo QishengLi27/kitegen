@@ -40,4 +40,5 @@
 - `from __future__ import annotations` at top of every module.
 - Module docstring: one-line purpose + usage example.
 - Domain vocabulary is fixed: `Executable`, `Context`, `thread_id`, `checkpoint` — no synonyms.
+- Patterns vocabulary: `kitegen.patterns` factories (`react`, `router`, `reflection`, `plan_execute`, `deep_research`) return kernel Runnables; compiled graphs are Runnables too (`run`/`stream`/`invoke`/`invoke_stream`); parallel nodes via `Graph.add_parallel`; budgets via `kg.Budget` at run time.
 - Existing precedents: events are dataclasses (`NodeStart`...), retries via `RetryPolicy`/`execute_with_retry`, checkpointing via `Checkpointer` protocol.

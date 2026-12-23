@@ -53,7 +53,7 @@ WEBHOOK_URL=...                       # alerts also POST here (DingTalk/Feishu/S
 
 ```bash
 # Terminal 1 — backend (FastAPI + monitor worker)
-PYTHONPATH=. python -m uvicorn demo.backend:app --port 8000
+PYTHONPATH=. python -m uvicorn examples.stock_assistant.backend:app --port 8000
 
 # Terminal 2 — frontend
 cd examples/stock_assistant/frontend && npm install && npm run dev

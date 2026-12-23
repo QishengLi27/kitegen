@@ -24,9 +24,12 @@ try:
 except ImportError:
     pass
 
+import asyncio
 import json
 import logging
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -71,7 +74,26 @@ sessions: dict[str, Session] = {}
 
 # ── FastAPI ───────────────────────────────────────────────────────────────
 
-app = FastAPI(title="Personal Stock Analyst", version="0.4.0")
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Start background workers (alerts, briefing, paper trader); cancel on shutdown."""
+    tasks = [
+        asyncio.create_task(start_monitor()),
+        asyncio.create_task(_autosave_usage()),
+    ]
+    try:
+        from examples.stock_assistant.paper_engine import start_paper_trader
+
+        tasks.append(asyncio.create_task(start_paper_trader()))
+    except Exception:
+        logging.getLogger("kitegen").exception("[paper] failed to start paper trader")
+    yield
+    for task in tasks:
+        task.cancel()
+
+
+app = FastAPI(title="Personal Stock Analyst", version="0.4.0", lifespan=_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://localhost:3000"],
@@ -80,31 +102,14 @@ app.add_middleware(
 )
 
 
-@app.on_event("startup")
-async def _start_monitor():
-    """Start the market monitoring background task (alerts + daily briefing)."""
-    import asyncio as _asyncio
-
-    _asyncio.create_task(start_monitor())
-    _asyncio.create_task(_autosave_usage())
-    try:
-        from examples.stock_assistant.paper_engine import start_paper_trader
-
-        _asyncio.create_task(start_paper_trader())
-    except Exception:
-        logging.getLogger("kitegen").exception("[paper] failed to start paper trader")
-
-
 async def _autosave_usage() -> None:
     """Persist LLM usage history every 60s (survives restarts)."""
-    import asyncio as _asyncio
-
     while True:
         try:
             save_usage()  # sync — file write is fast, don't block the loop on it
         except Exception:
             logging.getLogger("kitegen").exception("[usage] autosave failed")
-        await _asyncio.sleep(60)
+        await asyncio.sleep(60)
 
 
 def save_usage() -> None:

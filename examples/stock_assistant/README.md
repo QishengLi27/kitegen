@@ -83,16 +83,28 @@ Symbol resolution order: direct code → static name map → smartbox search.
 | `/briefing` | GET | Latest briefing |
 | `/briefing` | POST | Generate now (`?force=1` to regenerate) |
 | `/reset` | POST | Reset a chat session's history |
+| `/usage` | GET | Token/cost totals from the LLM tracker |
+| `/paper` | GET | Paper-trading account: positions, equity curve, trades |
+| `/paper/tick` | POST | Run one check-and-trade pass now (`{"force": true}` bypasses hours) |
+| `/paper/config` | POST | Update paper-trading config (risk mode, intervals, caps) |
+| `/paper/reset` | POST | Reset the paper account to initial capital |
 
 ## Project structure
 
 ```
 examples/stock_assistant/
   agents.py      3 agents + pipeline graph (research → strategy → advice)
-  tools.py       market data (Tencent/YahooQuery), technicals, position sizing
+  tools.py       @tool facade: lookup, fundamentals, technicals, signals, sizing
+  market_data.py quote/history fetching (Tencent/yahooquery, China-first)
+  symbols.py     name/code resolution (static map + Tencent smartbox)
+  indicators.py  RSI/MACD/ATR/Bollinger math + OHLC history
+  risk.py        risk-mode profiles and per-request context
   portfolio.py   Portfolio/Position models, JSON persistence
   monitor.py     alert checks, dedup, daily briefing, kg.to_worker loop
-  backend.py     FastAPI: chat SSE + portfolio/alerts/briefing endpoints
+  paper.py       paper-trading config/account/rules (caps, T+1, stop-loss)
+  paper_engine.py paper tick loop: data -> agent decision -> rule enforcement
+  cache.py       shared research-report cache (chat + paper trader)
+  backend.py     FastAPI: chat SSE + portfolio/alerts/briefing/paper endpoints
   data/          personal portfolio + alerts (gitignored)
   frontend/      React app (Vite) — streaming chat, stage stepper, alerts panel
   static/        legacy static frontend (reference)

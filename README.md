@@ -70,6 +70,7 @@ Every nested event lands in one stream with a hierarchical path (`research.searc
 - **Human-in-the-loop** — `await kg.interrupt(payload)` inside any node; resume with `app.resume(data, thread_id)`
 - **Checkpointing** — `MemorySaver` / `PostgresSaver`, one row per thread; reusing a `thread_id` merges saved state under new state
 - **Resilience** — `CircuitBreaker`, `TokenTracker`, retries with exponential backoff
+- **Typed errors** — every failure derives from `KitegenError`; `ConfigError` (invalid args, unparseable LLM output) doubles as `ValueError` for easy migration
 - **Deploy** — `to_worker(fn, interval)` runs anything on a schedule
 
 ## Why not LangGraph / CrewAI?

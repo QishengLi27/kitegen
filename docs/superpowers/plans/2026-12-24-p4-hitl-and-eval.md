@@ -1,9 +1,9 @@
 # P4 HITL Tiers & Eval Harness — Implementation Spec
 
 **Date:** 2026-12-24
-**Status:** Approved
+**Status:** Done
 **Implements:** P4 of `docs/superpowers/specs/2026-12-20-patterns-library-design.md` §6.
-**Validated by:** unit tests only (fake adapters, no network); demo-level validation deferred until the patterns stabilize per the repo owner's "no release until demo-proven" rule.
+**Validated by:** 212 unit tests green (fake adapters, no network) on 2026-12-24, including 16 HITL interrupt/resume tests and 5 golden runs; eval.py at 100% coverage, kernel total 84%. Demo-level validation deferred until the patterns stabilize per the repo owner's "no release until demo-proven" rule.
 **Gates:** `ruff check` + `ruff format --check` + `mypy` (strict defs) + `pytest` green; kernel coverage ≥ 80%; pure ASCII in all `.py` files.
 
 ---

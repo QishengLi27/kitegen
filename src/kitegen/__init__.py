@@ -19,6 +19,7 @@ Usage:
     result = await agent.run({"topic": "AI"})
 """
 
+from kitegen import eval as eval
 from kitegen.agent import Agent
 from kitegen.capability import capability_catalog
 from kitegen.checkpoint import Checkpointer, MemorySaver, PostgresSaver
@@ -131,6 +132,8 @@ __all__ = [
     "PostgresSaver",
     # Deployment
     "to_worker",
+    # Eval
+    "eval",
     # Memory
     "Memory",
     "BufferMemory",

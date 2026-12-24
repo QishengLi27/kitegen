@@ -30,6 +30,7 @@ class TokenTracker:
     _records: list[dict] = field(default_factory=list)
 
     def record(self, model: str, usage: Usage) -> None:
+        """Append one call's usage, priced with the tracker's model rates."""
         self._records.append(
             {
                 "model": model,
@@ -41,12 +42,15 @@ class TokenTracker:
         )
 
     def total_tokens(self) -> int:
+        """Sum of ``total_tokens`` across all recorded calls."""
         return sum(r["total_tokens"] for r in self._records)
 
     def total_cost(self) -> float:
+        """Sum of estimated cost across all recorded calls."""
         return sum(r["cost"] for r in self._records)
 
     def by_model(self) -> dict[str, dict]:
+        """Aggregate calls, tokens, and cost grouped by model name."""
         models = {}
         for r in self._records:
             m = r["model"]
@@ -58,6 +62,7 @@ class TokenTracker:
         return models
 
     def summary(self) -> dict:
+        """Return ``{"total_tokens", "total_cost", "by_model"}`` totals."""
         return {
             "total_tokens": self.total_tokens(),
             "total_cost": round(self.total_cost(), 6),
@@ -65,6 +70,7 @@ class TokenTracker:
         }
 
     def reset(self) -> None:
+        """Drop all recorded usage."""
         self._records.clear()
 
     def to_dict(self) -> list[dict]:
@@ -97,6 +103,7 @@ class CircuitBreaker:
         failure_threshold: int = 3,
         recovery_timeout: float = 60.0,
     ):
+        """Open after ``failure_threshold`` consecutive failures; retry after ``recovery_timeout`` seconds."""
         self.name = name
         self._threshold = failure_threshold
         self._timeout = recovery_timeout
@@ -105,6 +112,7 @@ class CircuitBreaker:
 
     @property
     def is_open(self) -> bool:
+        """True while failing calls fast; flips to half-open after the recovery window."""
         if self._failures < self._threshold:
             return False
         if time.time() - self._opened_at > self._timeout:

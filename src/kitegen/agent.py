@@ -57,6 +57,7 @@ class Agent(Runnable):
         output_schema: type | None = None,
         memory: Any | None = None,
     ):
+        """Configure the agent; see class docstring for the full option list."""
         self.role = role
         self.goal = goal
         self.personality = personality
@@ -310,9 +311,11 @@ class Agent(Runnable):
         return response.content or "Unable to complete analysis."
 
     def _finalize_output(self, content: str, user_text: str) -> Any:
-        """Parse structured output if a schema is set; record the exchange
-        in memory only after a successful parse (a failed parse must not
-        pollute the agent's memory with garbage)."""
+        """Parse structured output if a schema is set.
+
+        The exchange is recorded in memory only after a successful parse —
+        a failed parse must not pollute the agent's memory with garbage.
+        """
         if self.output_schema is None:
             if self.memory is not None:
                 self.memory.add("user", user_text)

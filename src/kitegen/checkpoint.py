@@ -18,9 +18,11 @@ class Checkpointer:
     """Abstract interface for state persistence."""
 
     async def save(self, state: dict, thread_id: str) -> None:
+        """Persist ``state`` under ``thread_id``, overwriting any prior checkpoint."""
         raise NotImplementedError
 
     async def load(self, thread_id: str) -> dict | None:
+        """Return the checkpoint for ``thread_id``, or None if none exists."""
         raise NotImplementedError
 
 
@@ -28,13 +30,15 @@ class MemorySaver(Checkpointer):
     """Store state in an in-memory dict. Lost on process restart."""
 
     def __init__(self):
+        """Create an empty in-memory store."""
         self._store: dict[str, dict] = {}
 
     async def save(self, state: dict, thread_id: str) -> None:
-        # Store a copy — shallow copy is fine for plain dicts
+        """Store a shallow copy of ``state`` under ``thread_id``."""
         self._store[thread_id] = dict(state)
 
     async def load(self, thread_id: str) -> dict | None:
+        """Return a copy of the stored state, or None if never saved."""
         saved = self._store.get(thread_id)
         return dict(saved) if saved else None
 
@@ -53,9 +57,11 @@ class PostgresSaver(Checkpointer):
     """
 
     def __init__(self, conn_string: str):
+        """Connect lazily; ``conn_string`` is any psycopg connection string."""
         self._conn_string = conn_string
 
     async def save(self, state: dict, thread_id: str) -> None:
+        """Upsert the checkpoint row for ``thread_id``."""
         import psycopg
 
         async with await psycopg.AsyncConnection.connect(self._conn_string) as conn:
@@ -70,6 +76,7 @@ class PostgresSaver(Checkpointer):
             )
 
     async def load(self, thread_id: str) -> dict | None:
+        """Fetch the checkpoint row for ``thread_id``, or None if absent."""
         import psycopg
 
         async with await psycopg.AsyncConnection.connect(self._conn_string) as conn:

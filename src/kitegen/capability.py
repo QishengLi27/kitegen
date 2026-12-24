@@ -1,4 +1,4 @@
-"""kitegen.capability — capability catalog rendering for plan nodes.
+r"""kitegen.capability — capability catalog rendering for plan nodes.
 
 The catalog is a *prompt artifact*, not a runtime: a compact text block
 injected into a planning node's prompt so the planner can see what

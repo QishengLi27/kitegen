@@ -71,6 +71,7 @@ class Graph:
     """Declarative builder. Define nodes and edges, then compile()."""
 
     def __init__(self):
+        """Create an empty graph; add nodes/edges, then ``compile()``."""
         self._nodes: dict[str, NodeFn] = {}
         self._edges: dict[str, str] = {}
         self._conditional_edges: dict[str, tuple[RouterFn, dict[str, str]]] = {}
@@ -101,11 +102,13 @@ class Graph:
             self._nodes[name] = fn
 
     def add_edge(self, from_node: str, to_node: str) -> None:
+        """Always transition from ``from_node`` to ``to_node``."""
         self._edges[from_node] = to_node
 
     def add_conditional_edges(
         self, from_node: str, router: RouterFn, mapping: dict[str, str]
     ) -> None:
+        """Route from ``from_node`` via ``router(state)`` looked up in ``mapping``."""
         self._conditional_edges[from_node] = (router, mapping)
 
     def add_parallel(
@@ -143,9 +146,11 @@ class Graph:
         self._parallel[name] = ParallelSpec(over=over, node=node, into=into, on_error=on_error)
 
     def set_entry_point(self, name: str) -> None:
+        """Mark ``name`` as the first node executed on a run."""
         self._entry = name
 
     def compile(self, checkpointer: Checkpointer | None = None) -> Agent:
+        """Build an immutable Runnable from the declared nodes and edges."""
         if self._entry is None:
             raise ConfigError("No entry point set. Call set_entry_point().")
         return Agent(

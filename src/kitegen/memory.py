@@ -51,21 +51,26 @@ class BufferMemory:
     """Sliding-window memory — keeps the most recent ``size`` messages."""
 
     def __init__(self, size: int = 10):
+        """Keep at most ``size`` recent messages."""
         self.size = size
         self._messages: list[Message] = []
 
     def add(self, role: str, content: str) -> None:
+        """Append a message, dropping the oldest ones beyond ``size``."""
         self._messages.append(Message(role=role, content=content))
         if len(self._messages) > self.size:
             self._messages = self._messages[-self.size :]
 
     def get(self) -> list[Message]:
+        """Return a copy of the buffered messages, oldest first."""
         return list(self._messages)
 
     def clear(self) -> None:
+        """Drop all buffered messages."""
         self._messages.clear()
 
     def __len__(self) -> int:
+        """Number of buffered messages."""
         return len(self._messages)
 
 

@@ -105,6 +105,7 @@ class Message:
     tool_call_id: str | None = None
 
     def to_openai(self) -> dict[str, Any]:
+        """Serialize to the OpenAI chat-completions message format."""
         msg: dict[str, Any] = {"role": self.role}
         if self.role == "tool":
             msg["content"] = self.content or ""
@@ -140,7 +141,9 @@ class LLM(Protocol):
         temperature: float | None = None,
         max_tokens: int | None = None,
         **kwargs: Any,
-    ) -> LLMResponse: ...
+    ) -> LLMResponse:
+        """Send ``messages`` (and optional tool schemas) and return the full response."""
+        ...
 
 
 class LLMAdapter(ABC):
@@ -156,6 +159,7 @@ class LLMAdapter(ABC):
         max_tokens: int | None = None,
         **kwargs: Any,
     ) -> LLMResponse:
+        """Send ``messages`` (and optional tool schemas) and return the full response."""
         raise NotImplementedError
 
     async def chat_stream(
@@ -254,6 +258,7 @@ class OpenAIAdapter(LLMAdapter):
         temperature: float | None = None,
         timeout: float | None = None,
     ):
+        """Credentials and model fall back to env vars; pass ``client`` to inject a fake in tests."""
         if model is None:
             import os
 
@@ -312,6 +317,7 @@ class OpenAIAdapter(LLMAdapter):
         max_tokens: int | None = None,
         **kwargs: Any,
     ) -> LLMResponse:
+        """Send the chat completion request and normalize the response."""
         self._ensure_client()
         assert self._client is not None  # set by _ensure_client()
         model_name = model or self.model
@@ -361,6 +367,7 @@ class OpenAIAdapter(LLMAdapter):
         max_tokens: int | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[LLMStreamChunk]:
+        """Stream the completion; yields text deltas and a final usage chunk."""
         self._ensure_client()
         assert self._client is not None  # set by _ensure_client()
         model_name = model or self.model
@@ -401,6 +408,7 @@ class AnthropicAdapter(LLMAdapter):
         model: str = "claude-3-5-sonnet-latest",
         client: Any | None = None,
     ):
+        """Pass ``client`` to inject a fake in tests; otherwise reads ANTHROPIC_API_KEY."""
         self.model = model
         if client is not None:
             self._client = client
@@ -433,6 +441,7 @@ class AnthropicAdapter(LLMAdapter):
         max_tokens: int | None = 1024,
         **kwargs: Any,
     ) -> LLMResponse:
+        """Send the message request and normalize the response."""
         model_name = model or self.model
         request: dict[str, Any] = {
             "model": model_name,
@@ -477,6 +486,7 @@ class AnthropicAdapter(LLMAdapter):
         max_tokens: int | None = 1024,
         **kwargs: Any,
     ) -> AsyncIterator[LLMStreamChunk]:
+        """Stream the response; yields text deltas and a final usage chunk."""
         model_name = model or self.model
         request: dict[str, Any] = {
             "model": model_name,
@@ -517,6 +527,7 @@ class LiteLLMAdapter(LLMAdapter):
     """
 
     def __init__(self, model: str = "gpt-4o"):
+        """Route all calls through litellm using ``model`` as the provider string."""
         self.model = model
 
     async def chat(
@@ -528,6 +539,7 @@ class LiteLLMAdapter(LLMAdapter):
         max_tokens: int | None = None,
         **kwargs: Any,
     ) -> LLMResponse:
+        """Send the completion via litellm and normalize the response."""
         import litellm
 
         model_name = model or self.model
@@ -570,6 +582,7 @@ class LiteLLMAdapter(LLMAdapter):
         max_tokens: int | None = None,
         **kwargs: Any,
     ) -> AsyncIterator[LLMStreamChunk]:
+        """Stream the completion via litellm; yields text deltas and a final usage chunk."""
         import litellm
 
         model_name = model or self.model

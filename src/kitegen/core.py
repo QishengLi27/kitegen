@@ -56,6 +56,7 @@ class Budget:
 
     @property
     def remaining(self) -> int:
+        """Tokens left before the budget is exhausted (never negative)."""
         return max(0, self.tokens - self.used)
 
     def check(self) -> None:
@@ -138,7 +139,9 @@ class Context:
 class Executable(Protocol):
     """Protocol for anything that can transform state."""
 
-    async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]: ...
+    async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]:
+        """Transform ``state`` and return the updates to merge back."""
+        ...
 
 
 # ── Runnable mixin ───────────────────────────────────────────────────────────
@@ -152,6 +155,7 @@ class Runnable(ABC):
 
     @abstractmethod
     async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]:
+        """Transform ``state`` and return the updates to merge back."""
         raise NotImplementedError
 
     async def run(
@@ -221,6 +225,7 @@ class FunctionExecutable(Runnable):
     """
 
     def __init__(self, fn: Callable[..., Awaitable[dict[str, Any]] | dict[str, Any]]):
+        """Wrap ``fn``; its arity decides whether it receives ``context``."""
         self.fn = fn
         self._name = getattr(fn, "__name__", "function")
         # Bound methods and functools.partial are normalized by inspect.
@@ -230,6 +235,7 @@ class FunctionExecutable(Runnable):
             self._arity = 2
 
     async def execute(self, state: dict[str, Any], context: Context) -> dict[str, Any]:
+        """Call the wrapped function, awaiting it when it is a coroutine."""
         result = self.fn(state, context) if self._arity >= 2 else self.fn(state)
         if asyncio.iscoroutine(result):
             result = await result
@@ -380,6 +386,7 @@ class InterruptError(KitegenError):
     """Raised internally when an executable requests human input."""
 
     def __init__(self, payload: Any):
+        """Carry ``payload`` out to the caller as the interrupt data."""
         self.payload = payload
 
 
@@ -387,6 +394,7 @@ class BudgetExceededError(KitegenError):
     """Raised when a run's token budget is exceeded."""
 
     def __init__(self, used: int, limit: int):
+        """Record how many tokens were ``used`` against the ``limit``."""
         super().__init__(f"Token budget exceeded: {used}/{limit} tokens used")
         self.used = used
         self.limit = limit

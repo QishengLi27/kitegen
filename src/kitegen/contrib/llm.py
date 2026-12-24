@@ -15,6 +15,8 @@ from kitegen.resilience import TokenTracker
 
 @dataclass
 class ChatResponse:
+    """One chat completion plus its token usage and the model that produced it."""
+
     content: str
     usage: Usage
     model: str

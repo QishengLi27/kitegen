@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from dataclasses import dataclass
 from datetime import date
 
 import kitegen as kg
@@ -166,44 +167,22 @@ async def paper_tick(force: bool = False) -> dict:
         return await _paper_tick_locked(force)
 
 
-async def _paper_tick_locked(force: bool = False) -> dict:  # noqa: C901 — split candidate
+async def _paper_tick_locked(force: bool = False) -> dict:
+    """One check-and-trade pass; see paper_tick() for the public contract."""
     config = load_config()
     # The configured risk mode drives both the deterministic tools
     # (compute_signal thresholds) and the decision prompt this tick.
     set_risk_mode(config.risk_mode)
     universe = get_universe(config)  # once — the gate and the tick share it
 
-    if config.trading_hours_only and not force:
-        in_session, why = is_trading_time()
-        if not in_session:
-            logger.info("[paper] tick skipped: %s", why)
-            return {"status": "skipped", "reason": why}
-
-        # Universe-aware gate: the global check passed because SOME market
-        # is open, but if no symbol in THIS universe is tradable right now
-        # (e.g. an A-share-only universe during US hours), skip the whole
-        # tick before spending any LLM calls.
-        tradability = {s: is_symbol_tradable(s) for s in universe}
-        tradable_symbols = [s for s, (ok, _) in tradability.items() if ok]
-        if universe and not tradable_symbols:
-            closed = ", ".join(f"{s} ({tradability[s][1]})" for s in universe)
-            logger.info("[paper] tick skipped: all universe symbols closed — %s", closed)
-            return {"status": "skipped", "reason": f"all symbols' markets closed: {closed}"}
+    skip = _tick_gate(config, universe, force)
+    if skip is not None:
+        return skip
 
     account = PaperAccount.load()
 
     # 1. Fresh data: prices + signals (deterministic tools, no LLM)
-    fetched = _fetch_all(universe)
-    prices = {s: d["price"] for s, d in fetched.items() if d}
-    signals = {}
-    for symbol in universe:
-        if symbol not in prices:
-            continue
-        result = await compute_signal.invoke({"symbol": symbol}, kg.Context())
-        # Full signal text — indicators, ATR key levels, and the vote summary
-        # all inform the decision
-        signals[symbol] = result.strip()
-
+    prices, signals = await _gather_market_data(universe)
     if not prices:
         logger.warning("[paper] no quotes available, skipping tick")
         return {"status": "no_data"}
@@ -213,29 +192,9 @@ async def _paper_tick_locked(force: bool = False) -> dict:  # noqa: C901 — spl
     #    the chat assistant — one report serves both).
     reports = await _ensure_research(prices)
 
-    # 3. Account state for the prompt
-    positions_text = (
-        "\n".join(
-            f"- {s}: {p.shares} shares @ {p.cost_basis} (bought {p.buy_date})"
-            for s, p in account.positions.items()
-        )
-        or "(no positions)"
-    )
-    equity = account.equity(prices)
-
-    prompt = (
-        f"Account state:\n"
-        f"- Cash: {account.cash:.2f}\n"
-        f"- Equity: {equity:.2f}\n"
-        f"- Positions:\n{positions_text}\n\n"
-        f"Trading style for this tick: "
-        f"{RISK_MODE_INSTRUCTIONS.get(config.risk_mode, RISK_MODE_INSTRUCTIONS['normal'])}\n\n"
-        f"Signals and research for this tick:\n"
-        + "\n\n".join(f"{s}:\n{signals[s]}\nResearch: {reports[s]}" for s in signals)
-        + "\n\nOutput your decisions as strict JSON."
-    )
-
     # 3. Agent decides (structured output — TradeDecisions instance)
+    equity = account.equity(prices)
+    prompt = _decision_prompt(config, account, equity, signals, reports)
     try:
         result = await paper_trader.run({"input": prompt})
         parsed = result.get("output")
@@ -248,113 +207,198 @@ async def _paper_tick_locked(force: bool = False) -> dict:  # noqa: C901 — spl
 
     logger.info("[paper] agent proposed %d decision(s)", len(decisions))
 
-    # 4. Execute with rule enforcement
-    executed = []
-    blocked = []
-    today = date.today()
-
+    # 4. Execute with rule enforcement, then forced stop-loss sweeps
+    tctx = _TradeContext(
+        account=account, config=config, prices=prices, equity=equity, today=date.today()
+    )
+    executed: list = []
+    blocked: list[dict] = []
     for d in decisions:
-        # Every decision is untrusted LLM output — each one gets its own
-        # try/except so one malformed entry can never kill the whole tick.
-        try:
-            # TradeDecision is a typed object (pydantic/dataclass) — attribute access
-            symbol = str(d.symbol).upper().strip()
-            action = str(d.action).lower()
-            shares = int(d.shares or 0)
-            reason = (d.reason or "").strip()[:200] or "agent decision"
-        except (AttributeError, TypeError, ValueError) as e:
-            blocked.append({"symbol": "?", "reason": f"malformed decision: {e}"})
+        trade, entry = _apply_decision(d, tctx)
+        if trade is not None:
+            executed.append(trade)
+        if entry is not None:
+            blocked.append(entry)
+    _forced_stop_losses(tctx, executed, blocked)
+
+    # 5. Persist + snapshot
+    account.snapshot(prices)
+    account.save()
+    return _tick_summary(account, equity, executed, blocked)
+
+
+def _tick_gate(config, universe: list[str], force: bool) -> dict | None:
+    """Return a skip summary when the tick should not run, else None."""
+    if not config.trading_hours_only or force:
+        return None
+
+    in_session, why = is_trading_time()
+    if not in_session:
+        logger.info("[paper] tick skipped: %s", why)
+        return {"status": "skipped", "reason": why}
+
+    # Universe-aware gate: the global check passed because SOME market
+    # is open, but if no symbol in THIS universe is tradable right now
+    # (e.g. an A-share-only universe during US hours), skip the whole
+    # tick before spending any LLM calls.
+    tradability = {s: is_symbol_tradable(s) for s in universe}
+    tradable_symbols = [s for s, (ok, _) in tradability.items() if ok]
+    if universe and not tradable_symbols:
+        closed = ", ".join(f"{s} ({tradability[s][1]})" for s in universe)
+        logger.info("[paper] tick skipped: all universe symbols closed — %s", closed)
+        return {"status": "skipped", "reason": f"all symbols' markets closed: {closed}"}
+    return None
+
+
+async def _gather_market_data(universe: list[str]) -> tuple[dict[str, float], dict[str, str]]:
+    """Fetch quotes and deterministic signals for every priced symbol."""
+    fetched = _fetch_all(universe)
+    prices = {s: d["price"] for s, d in fetched.items() if d}
+    signals = {}
+    for symbol in universe:
+        if symbol not in prices:
             continue
+        result = await compute_signal.invoke({"symbol": symbol}, kg.Context())
+        # Full signal text — indicators, ATR key levels, and the vote summary
+        # all inform the decision
+        signals[symbol] = result.strip()
+    return prices, signals
 
-        price = prices.get(symbol)
 
-        if price is None or price <= 0:
-            blocked.append({"symbol": symbol, "reason": f"invalid price {price}"})
-            continue
+def _decision_prompt(config, account, equity: float, signals: dict, reports: dict) -> str:
+    """Assemble the account + signals + research prompt for the trader agent."""
+    positions_text = (
+        "\n".join(
+            f"- {s}: {p.shares} shares @ {p.cost_basis} (bought {p.buy_date})"
+            for s, p in account.positions.items()
+        )
+        or "(no positions)"
+    )
+    return (
+        f"Account state:\n"
+        f"- Cash: {account.cash:.2f}\n"
+        f"- Equity: {equity:.2f}\n"
+        f"- Positions:\n{positions_text}\n\n"
+        f"Trading style for this tick: "
+        f"{RISK_MODE_INSTRUCTIONS.get(config.risk_mode, RISK_MODE_INSTRUCTIONS['normal'])}\n\n"
+        f"Signals and research for this tick:\n"
+        + "\n\n".join(f"{s}:\n{signals[s]}\nResearch: {reports[s]}" for s in signals)
+        + "\n\nOutput your decisions as strict JSON."
+    )
 
-        # Per-market trading hours: an A-share can't trade during US hours
-        # even though the global tick gate saw "some market open"
-        tradable, why_not = is_symbol_tradable(symbol)
-        if not tradable:
-            blocked.append({"symbol": symbol, "reason": why_not})
-            continue
 
-        try:
-            if action == "buy":
-                # Position cap: value after buy <= max_position_pct * equity
-                cap_value = config.max_position_pct * equity
-                current_value = (
-                    account.positions[symbol].shares * price if symbol in account.positions else 0.0
-                )
-                if shares <= 0:
-                    blocked.append({"symbol": symbol, "reason": "invalid share count"})
-                    continue
-                affordable = int(account.cash / (price * (1 + config.fee_rate)))
-                shares = min(shares, affordable)
-                allowed = int((cap_value - current_value) / price)
-                shares = min(shares, allowed)
-                if shares <= 0:
-                    blocked.append(
-                        {
-                            "symbol": symbol,
-                            "reason": f"position cap {config.max_position_pct:.0%} or cash limit",
-                        }
-                    )
-                    continue
-                trade = account.buy(symbol, shares, price, reason, config.fee_rate)
-                executed.append(trade)
+@dataclass
+class _TradeContext:
+    """Everything a decision needs for rule enforcement."""
 
-            elif action == "sell":
-                trade = account.sell(
-                    symbol,
-                    shares,
-                    price,
-                    reason,
-                    config.fee_rate,
-                    t_plus_1=config.t_plus_1,
-                    today=today,
-                )
-                executed.append(trade)
+    account: PaperAccount
+    config: object
+    prices: dict[str, float]
+    equity: float
+    today: date
 
-            else:
-                continue  # hold
 
-        except ValueError as e:
-            blocked.append({"symbol": symbol, "reason": str(e)})
+def _apply_decision(d, tctx: _TradeContext):
+    """Validate one untrusted LLM decision and execute it.
 
-    # 5. Forced stop-loss (independent of the agent). A stop can only
-    # execute when the symbol's own market is open — a 2 AM forced sell
-    # of an A-share is not possible in reality, so it's blocked and
-    # remains armed for the next session.
-    for symbol, pos in list(account.positions.items()):
-        price = prices.get(symbol)
+    Returns ``(trade, None)`` on execution, ``(None, blocked_entry)`` when a
+    rule blocks it, or ``(None, None)`` for a hold.
+    """
+    try:
+        # TradeDecision is a typed object (pydantic/dataclass) — attribute access
+        symbol = str(d.symbol).upper().strip()
+        action = str(d.action).lower()
+        shares = int(d.shares or 0)
+        reason = (d.reason or "").strip()[:200] or "agent decision"
+    except (AttributeError, TypeError, ValueError) as e:
+        return None, {"symbol": "?", "reason": f"malformed decision: {e}"}
+
+    price = tctx.prices.get(symbol)
+    if price is None or price <= 0:
+        return None, {"symbol": symbol, "reason": f"invalid price {price}"}
+
+    # Per-market trading hours: an A-share can't trade during US hours
+    # even though the global tick gate saw "some market open"
+    tradable, why_not = is_symbol_tradable(symbol)
+    if not tradable:
+        return None, {"symbol": symbol, "reason": why_not}
+
+    try:
+        if action == "buy":
+            return _apply_buy(symbol, shares, price, reason, tctx)
+        if action == "sell":
+            trade = tctx.account.sell(
+                symbol,
+                shares,
+                price,
+                reason,
+                tctx.config.fee_rate,
+                t_plus_1=tctx.config.t_plus_1,
+                today=tctx.today,
+            )
+            return trade, None
+        return None, None  # hold
+    except ValueError as e:
+        return None, {"symbol": symbol, "reason": str(e)}
+
+
+def _apply_buy(symbol: str, shares: int, price: float, reason: str, tctx: _TradeContext):
+    """Enforce position cap and cash limit, then buy (or report the block)."""
+    if shares <= 0:
+        return None, {"symbol": symbol, "reason": "invalid share count"}
+
+    # Position cap: value after buy <= max_position_pct * equity
+    cap_value = tctx.config.max_position_pct * tctx.equity
+    current_value = (
+        tctx.account.positions[symbol].shares * price if symbol in tctx.account.positions else 0.0
+    )
+    affordable = int(tctx.account.cash / (price * (1 + tctx.config.fee_rate)))
+    shares = min(shares, affordable)
+    allowed = int((cap_value - current_value) / price)
+    shares = min(shares, allowed)
+    if shares <= 0:
+        return None, {
+            "symbol": symbol,
+            "reason": f"position cap {tctx.config.max_position_pct:.0%} or cash limit",
+        }
+    return tctx.account.buy(symbol, shares, price, reason, tctx.config.fee_rate), None
+
+
+def _forced_stop_losses(tctx: _TradeContext, executed: list, blocked: list[dict]) -> None:
+    """Sell positions that breached their stop-loss (agent-independent).
+
+    A stop can only execute when the symbol's own market is open — a 2 AM
+    forced sell of an A-share is not possible in reality, so it's skipped
+    and remains armed for the next session.
+    """
+    for symbol, pos in list(tctx.account.positions.items()):
+        price = tctx.prices.get(symbol)
         if price is None:
             continue
 
-        tradable, why_not = is_symbol_tradable(symbol)
+        tradable, _ = is_symbol_tradable(symbol)
         if not tradable:
             continue  # market closed — the stop stays armed
 
-        if price <= pos.cost_basis * (1 - config.stop_loss_pct):
+        if price <= pos.cost_basis * (1 - tctx.config.stop_loss_pct):
             try:
-                trade = account.sell(
+                trade = tctx.account.sell(
                     symbol,
                     0,
                     price,
                     f"forced stop-loss: price {price} below "
-                    f"{pos.cost_basis * (1 - config.stop_loss_pct):.2f}",
-                    config.fee_rate,
-                    t_plus_1=config.t_plus_1,
-                    today=today,
+                    f"{pos.cost_basis * (1 - tctx.config.stop_loss_pct):.2f}",
+                    tctx.config.fee_rate,
+                    t_plus_1=tctx.config.t_plus_1,
+                    today=tctx.today,
                 )
                 executed.append(trade)
             except ValueError as e:
                 blocked.append({"symbol": symbol, "reason": f"forced stop blocked: {e}"})
 
-    # 6. Persist + snapshot
-    account.snapshot(prices)
-    account.save()
 
+def _tick_summary(account, equity: float, executed: list, blocked: list[dict]) -> dict:
+    """Render the tick outcome returned to callers and logs."""
     return {
         "status": "ok",
         "executed": [

@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -135,7 +136,107 @@ def _fetch_all(symbols: list[str], timeout: float = 15.0) -> dict[str, dict | No
     return results
 
 
-def check_alerts(portfolio_id: str = "default") -> list[Alert]:  # noqa: C901 â€” split candidate
+def _edge_trigger(
+    state: dict,
+    key: str,
+    condition: bool,
+    make_alert: Callable[[], Alert],
+    new_alerts: list[Alert],
+) -> None:
+    """Fire on the False -> True edge only; re-arm once the condition clears."""
+    if condition:
+        if _armed(state, key):
+            new_alerts.append(make_alert())
+        state[key] = True
+    else:
+        state[key] = False
+
+
+def _stop_loss_alert(symbol: str, pos, price: float, now: str) -> Alert:
+    pnl_pct = round((price - pos.cost_basis) / pos.cost_basis * 100, 1)
+    return Alert(
+        id=uuid.uuid4().hex[:10],
+        timestamp=now,
+        kind="stop_loss",
+        symbol=symbol,
+        price=price,
+        message=(
+            f"STOP LOSS TRIGGERED: {symbol} at {price}, below stop {pos.stop_loss}.\n"
+            f"Position: {pos.shares} shares @ {pos.cost_basis} cost, {pnl_pct}% unrealized.\n"
+            f"Action: sell per plan."
+        ),
+    )
+
+
+def _take_profit_alert(symbol: str, pos, price: float, now: str) -> Alert:
+    pnl_pct = round((price - pos.cost_basis) / pos.cost_basis * 100, 1)
+    return Alert(
+        id=uuid.uuid4().hex[:10],
+        timestamp=now,
+        kind="take_profit",
+        symbol=symbol,
+        price=price,
+        message=(
+            f"TAKE PROFIT HIT: {symbol} at {price}, target {pos.take_profit}.\n"
+            f"Position: {pos.shares} shares, +{pnl_pct}% unrealized.\n"
+            f"Action: take profit or trail the stop higher."
+        ),
+    )
+
+
+def _move_alert(symbol: str, price: float, chg: float, now: str) -> Alert:
+    direction = "up" if chg > 0 else "down"
+    return Alert(
+        id=uuid.uuid4().hex[:10],
+        timestamp=now,
+        kind="price_move",
+        symbol=symbol,
+        price=price,
+        message=(
+            f"BIG MOVE: {symbol} {direction} {abs(chg)}% today (price {price}).\n"
+            f"Review position sizing and stop levels."
+        ),
+    )
+
+
+def _check_position_alerts(
+    symbol: str,
+    pos,
+    data: dict,
+    state: dict,
+    now: str,
+    new_alerts: list[Alert],
+) -> None:
+    """Evaluate the stop-loss / take-profit / big-move triggers for one position."""
+    price = data["price"]
+    chg = data.get("chg") or 0
+
+    if pos.stop_loss:
+        _edge_trigger(
+            state,
+            f"{symbol}:stop_loss",
+            price <= pos.stop_loss,
+            lambda: _stop_loss_alert(symbol, pos, price, now),
+            new_alerts,
+        )
+    if pos.take_profit:
+        _edge_trigger(
+            state,
+            f"{symbol}:take_profit",
+            price >= pos.take_profit,
+            lambda: _take_profit_alert(symbol, pos, price, now),
+            new_alerts,
+        )
+    _edge_trigger(
+        state,
+        f"{symbol}:move",
+        abs(chg) >= MOVE_THRESHOLD,
+        lambda: _move_alert(symbol, price, chg, now),
+        new_alerts,
+    )
+
+
+def check_alerts(portfolio_id: str = "default") -> list[Alert]:
     """Check all alert conditions across the portfolio. Returns newly triggered alerts."""
     portfolio = load_portfolio(portfolio_id)
     state = _get_state()
@@ -148,77 +249,7 @@ def check_alerts(portfolio_id: str = "default") -> list[Alert]:  # noqa: C901 â€
         if not data:
             logger.warning("[monitor] no data for %s, skipping", symbol)
             continue
-
-        price = data["price"]
-        chg = data.get("chg") or 0
-
-        # 1. Stop-loss trigger
-        if pos.stop_loss and price <= pos.stop_loss:
-            key = f"{symbol}:stop_loss"
-            if _armed(state, key):
-                pnl_pct = round((price - pos.cost_basis) / pos.cost_basis * 100, 1)
-                new_alerts.append(
-                    Alert(
-                        id=uuid.uuid4().hex[:10],
-                        timestamp=now,
-                        kind="stop_loss",
-                        symbol=symbol,
-                        price=price,
-                        message=(
-                            f"STOP LOSS TRIGGERED: {symbol} at {price}, below stop {pos.stop_loss}.\n"
-                            f"Position: {pos.shares} shares @ {pos.cost_basis} cost, {pnl_pct}% unrealized.\n"
-                            f"Action: sell per plan."
-                        ),
-                    )
-                )
-            state[key] = True
-        elif pos.stop_loss:
-            state[f"{symbol}:stop_loss"] = False  # condition cleared, re-arm
-
-        # 2. Take-profit trigger
-        if pos.take_profit and price >= pos.take_profit:
-            key = f"{symbol}:take_profit"
-            if _armed(state, key):
-                pnl_pct = round((price - pos.cost_basis) / pos.cost_basis * 100, 1)
-                new_alerts.append(
-                    Alert(
-                        id=uuid.uuid4().hex[:10],
-                        timestamp=now,
-                        kind="take_profit",
-                        symbol=symbol,
-                        price=price,
-                        message=(
-                            f"TAKE PROFIT HIT: {symbol} at {price}, target {pos.take_profit}.\n"
-                            f"Position: {pos.shares} shares, +{pnl_pct}% unrealized.\n"
-                            f"Action: take profit or trail the stop higher."
-                        ),
-                    )
-                )
-            state[key] = True
-        elif pos.take_profit:
-            state[f"{symbol}:take_profit"] = False
-
-        # 3. Daily move alert
-        if abs(chg) >= MOVE_THRESHOLD:
-            key = f"{symbol}:move"
-            if _armed(state, key):
-                direction = "up" if chg > 0 else "down"
-                new_alerts.append(
-                    Alert(
-                        id=uuid.uuid4().hex[:10],
-                        timestamp=now,
-                        kind="price_move",
-                        symbol=symbol,
-                        price=price,
-                        message=(
-                            f"BIG MOVE: {symbol} {direction} {abs(chg)}% today (price {price}).\n"
-                            f"Review position sizing and stop levels."
-                        ),
-                    )
-                )
-            state[key] = True
-        else:
-            state[f"{symbol}:move"] = False
+        _check_position_alerts(symbol, pos, data, state, now, new_alerts)
 
     _set_state(state)
     for alert in new_alerts:

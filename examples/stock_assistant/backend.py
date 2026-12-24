@@ -194,6 +194,64 @@ async def trigger_briefing(force: bool = False):
         return {"status": "error", "message": str(e)}
 
 
+# Stage metadata for the /chat SSE stream
+_STAGE_LABELS = {
+    "research": "🔎 Step 1 · Research",
+    "strategy": "🎯 Step 2 · Strategy",
+    "advice": "💼 Step 3 · Advice",
+}
+
+# Agent roles emitted by ToolCallEvent/ToolResultEvent do not match the
+# graph node names used by NodeStart/NodeEnd. Map them back so progress
+# updates attach to the correct stage in the UI.
+_ROLE_TO_STAGE = {
+    "stock researcher": "research",
+    "trading strategist": "strategy",
+    "personal portfolio analyst": "advice",
+}
+
+_FORCE_RESEARCH_KEYWORDS = ("re-research", "reanalyze", "deep dive", "force")
+
+
+def _sse(payload: dict) -> str:
+    """One Server-Sent-Events data line."""
+    return f"data: {json.dumps(payload)}\n\n"
+
+
+def _build_chat_state(session: Session, msg: str) -> tuple[dict, str | None]:
+    """Assemble the pipeline input state from the session and message.
+
+    Returns ``(state, resolved_symbol)`` — the symbol doubles as the
+    research-cache key downstream.
+    """
+    sym = resolve_symbol(msg)
+    sym_hint = f"\n[Resolved stock symbol from query: {sym}]" if sym else ""
+
+    # Conversation history as separate context — the current question is
+    # the only thing that matters for THIS run
+    history_text = ""
+    if session.history:
+        recent = session.history[-4:]  # last 2 exchanges, brief
+        history_text = "Previous conversation (context only):\n" + "\n".join(
+            f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:200]}"
+            for h in recent
+        )
+
+    # Force-refresh keywords bypass the research cache
+    force_research = any(k in msg.lower() for k in _FORCE_RESEARCH_KEYWORDS)
+
+    # Same thread_id per session is intentional — kitegen's checkpoint merge
+    # semantics keep saved state as the base while the new keys win.
+    state = {
+        "user_message": msg + sym_hint,
+        "history": history_text,
+        "symbol": sym,
+        "force_research": force_research,
+        "_node_history": [],
+    }
+    return state, sym
+
+
 @app.post("/chat")
 async def chat(request: Request):
     """Stream agent response via SSE. Send {"message": "...", "thread_id": "..."}."""
@@ -211,7 +269,7 @@ async def chat(request: Request):
     if not msg:
 
         async def empty():
-            yield f"data: {json.dumps({'type': 'error', 'message': 'Empty message'})}\n\n"
+            yield _sse({"type": "error", "message": "Empty message"})
 
         return StreamingResponse(empty(), media_type="text/event-stream")
 
@@ -221,46 +279,7 @@ async def chat(request: Request):
         session = Session()
         sessions[tid] = session
 
-    # Resolve any stock symbol mentioned, add to message
-    sym = resolve_symbol(msg)
-    sym_hint = f"\n[Resolved stock symbol from query: {sym}]" if sym else ""
-
-    # Conversation history as separate context — the current question is
-    # the only thing that matters for THIS run
-    history_text = ""
-    if session.history:
-        recent = session.history[-4:]  # last 2 exchanges, brief
-        history_text = "Previous conversation (context only):\n" + "\n".join(
-            f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['content'][:200]}"
-            for h in recent
-        )
-
-    # Force-refresh keywords bypass the research cache
-    force_research = any(
-        k in msg.lower()
-        for k in (
-            "re-research",
-            "reanalyze",
-            "deep dive",
-            "force",
-        )
-    )
-
-    # Same thread_id per session is intentional — kitegen's checkpoint merge
-    # semantics keep saved state as the base while the new keys win.
-    state = {
-        "user_message": msg + sym_hint,
-        "history": history_text,
-        "symbol": sym,  # cache key for the research stage
-        "force_research": force_research,
-        "_node_history": [],
-    }
-
-    stage_labels = {
-        "research": "🔎 Step 1 · Research",
-        "strategy": "🎯 Step 2 · Strategy",
-        "advice": "💼 Step 3 · Advice",
-    }
+    state, sym = _build_chat_state(session, msg)
 
     return StreamingResponse(
         _chat_event_stream(
@@ -271,14 +290,55 @@ async def chat(request: Request):
             session=session,
             message=msg,
             symbol=sym,
-            stage_labels=stage_labels,
+            stage_labels=_STAGE_LABELS,
             risk_mode=mode,
         ),
         media_type="text/event-stream",
     )
 
 
-async def _chat_event_stream(  # noqa: C901 — event translation cases could become a table
+def _translate_event(event: Any, stage_labels: dict[str, str]) -> str | None:
+    """Map one graph event to an SSE line (None = swallow the event)."""
+    match event:
+        case kg.NodeStart(node=n):
+            return _sse({"type": "stage_started", "stage": n, "label": stage_labels.get(n, n)})
+        case kg.NodeEnd(node=n):
+            return _sse({"type": "stage_done", "stage": n})
+        case kg.ToolCallEvent(node=n, tool=t, arguments=_):
+            # Stream live progress so the UI does not feel frozen
+            # during long tool-call round trips.
+            stage = _ROLE_TO_STAGE.get(n, n)
+            return _sse(
+                {
+                    "type": "progress",
+                    "stage": stage,
+                    "status": "calling",
+                    "tool": t,
+                    "detail": f"Calling {t}...",
+                }
+            )
+        case kg.ToolResultEvent(node=n, tool=t, result=_):
+            stage = _ROLE_TO_STAGE.get(n, n)
+            return _sse(
+                {
+                    "type": "progress",
+                    "stage": stage,
+                    "status": "done",
+                    "tool": t,
+                    "detail": f"{t} returned",
+                }
+            )
+        case kg.Custom(data=d):
+            if isinstance(d, dict) and d.get("type") == "stage":
+                return _sse({"type": "stage_output", "stage": d["stage"], "content": d["content"]})
+            return None
+        case kg.NodeError(node=n, error=e):
+            return _sse({"type": "error", "message": f"{n}: {e}"})
+        case _:
+            return None
+
+
+async def _chat_event_stream(
     pipeline: Any,
     pipeline_saver: Any,
     state: dict,
@@ -286,7 +346,7 @@ async def _chat_event_stream(  # noqa: C901 — event translation cases could be
     session: Session,
     message: str,
     symbol: str | None,
-    stage_labels: dict[str, str],
+    stage_labels: dict[str, str] | None = None,
     risk_mode: str = "normal",
 ):
     """Async generator that yields SSE events for the /chat endpoint.
@@ -294,45 +354,19 @@ async def _chat_event_stream(  # noqa: C901 — event translation cases could be
     Forwards graph lifecycle events plus tool-call progress so the UI stays
     responsive during long LLM/tool round trips.
     """
-    # Agent roles emitted by ToolCallEvent/ToolResultEvent do not match the
-    # graph node names used by NodeStart/NodeEnd. Map them back so progress
-    # updates attach to the correct stage in the UI.
-    role_to_stage = {
-        "stock researcher": "research",
-        "trading strategist": "strategy",
-        "personal portfolio analyst": "advice",
-    }
-
     # Tools derive their thresholds from the risk-mode context var. Set it
     # in this request's task so every agent/tool call in the pipeline sees
     # the mode the user picked (contextvars are task-local, so this never
     # leaks into other requests).
     set_risk_mode(risk_mode)
+    labels = stage_labels if stage_labels is not None else _STAGE_LABELS
 
     collected = ""
     try:
         async for event in pipeline.invoke_stream(state, thread_id=thread_id):
-            match event:
-                case kg.NodeStart(node=n):
-                    label = stage_labels.get(n, n)
-                    yield f"data: {json.dumps({'type': 'stage_started', 'stage': n, 'label': label})}\n\n"
-                case kg.NodeEnd(node=n):
-                    yield f"data: {json.dumps({'type': 'stage_done', 'stage': n})}\n\n"
-                case kg.ToolCallEvent(node=n, tool=t, arguments=_):
-                    # Stream live progress so the UI does not feel frozen
-                    # during long tool-call round trips.
-                    stage = role_to_stage.get(n, n)
-                    yield f"data: {json.dumps({'type': 'progress', 'stage': stage, 'status': 'calling', 'tool': t, 'detail': f'Calling {t}...'})}\n\n"
-                case kg.ToolResultEvent(node=n, tool=t, result=_):
-                    stage = role_to_stage.get(n, n)
-                    yield f"data: {json.dumps({'type': 'progress', 'stage': stage, 'status': 'done', 'tool': t, 'detail': f'{t} returned'})}\n\n"
-                case kg.Custom(data=d):
-                    if isinstance(d, dict) and d.get("type") == "stage":
-                        yield f"data: {json.dumps({'type': 'stage_output', 'stage': d['stage'], 'content': d['content']})}\n\n"
-                case kg.NodeError(node=n, error=e):
-                    yield f"data: {json.dumps({'type': 'error', 'message': f'{n}: {e}'})}\n\n"
-                case kg.Complete():
-                    pass
+            line = _translate_event(event, labels)
+            if line:
+                yield line
 
         # Load final state and stream the advice as tokens
         final_state = await pipeline_saver.load(thread_id)
@@ -343,7 +377,7 @@ async def _chat_event_stream(  # noqa: C901 — event translation cases could be
             # heading/table syntax.
             for piece in re.split(r"(\s+)", collected):
                 if piece:
-                    yield f"data: {json.dumps({'type': 'token', 'content': piece})}\n\n"
+                    yield _sse({"type": "token", "content": piece})
 
         session.history.append({"role": "user", "content": message})
         if collected:
@@ -353,7 +387,7 @@ async def _chat_event_stream(  # noqa: C901 — event translation cases could be
         with contextlib.suppress(Exception):
             save_usage()
 
-        yield f"data: {json.dumps({'type': 'done', 'symbol': symbol})}\n\n"
+        yield _sse({"type": "done", "symbol": symbol})
     except Exception as e:
         err = str(e)
         # Friendly message for missing API key
@@ -361,7 +395,7 @@ async def _chat_event_stream(  # noqa: C901 — event translation cases could be
             err = (
                 "No LLM API key configured. Set OPENAI_API_KEY or LLM_API_KEY environment variable."
             )
-        yield f"data: {json.dumps({'type': 'error', 'message': err})}\n\n"
+        yield _sse({"type": "error", "message": err})
 
 
 @app.post("/reset")

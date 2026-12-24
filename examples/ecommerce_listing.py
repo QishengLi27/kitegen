@@ -172,10 +172,8 @@ async def publish(state: dict) -> dict:
 # ── Main — build and run the graph ────────────────────────────────────
 
 
-async def main():
-    tracker = TokenTracker()
-
-    # Build graph
+def _build_graph() -> kg.Graph:
+    """enrich -> pricing -> validate -> (retry | human review) -> publish."""
     g = kg.Graph()
     g.add_node("enrich", enrich)
     g.add_node("pricing", calculate_pricing)
@@ -192,10 +190,42 @@ async def main():
     )
     g.add_edge("review", "publish")
     g.set_entry_point("enrich")
+    return g
 
-    agent = g.compile(checkpointer=kg.MemorySaver())
 
-    # Start with raw product info
+async def _steward_review(agent, state, tracker, thread_id: str):
+    """Pause for approval, simulate the steward, resume with the decision."""
+    print("\n  ⏸  Awaiting steward approval...")
+    print(f"  Token usage so far: {tracker.total_tokens():,} tokens")
+    print(f"  Cost: ${tracker.total_cost():.4f}")
+
+    print("\n  👩‍💼 Steward reviewing...")
+    await asyncio.sleep(1)  # pretend steward is reading
+    decision = {
+        "approved": True,
+        "approved_platforms": ["shopify", "etsy"],
+        "note": "Looks great! Add a gift-wrap option.",
+    }
+    print("  ✅ Decision: approved for Shopify + Etsy")
+    return await agent.resume(decision, thread_id=thread_id)
+
+
+def _print_report(state, tracker) -> None:
+    print(f"\n{'=' * 60}")
+    print("  📊 FINAL REPORT")
+    print(f"{'=' * 60}")
+    print(f"  Published: {state.get('published')}")
+    print(f"  Title: {state.get('title', 'N/A')[:60]}...")
+    print(f"  Token usage: {tracker.total_tokens():,}")
+    print(f"  Total cost: ${tracker.total_cost():.4f}")
+    print(f"  Node history: {[t.node for t in state.get('_node_history', [])]}")
+    print(f"{'=' * 60}")
+
+
+async def main():
+    tracker = TokenTracker()
+    agent = _build_graph().compile(checkpointer=kg.MemorySaver())
+
     state = {
         "raw_product": {
             "name": "Handmade Ceramic Coffee Mug",
@@ -210,33 +240,9 @@ async def main():
     state = await agent.invoke(state, thread_id=thread_id)
 
     if state.get("_interrupted_at") == "review":
-        print("\n  ⏸  Awaiting steward approval...")
-        print(f"  Token usage so far: {tracker.total_tokens():,} tokens")
-        print(f"  Cost: ${tracker.total_cost():.4f}")
+        state = await _steward_review(agent, state, tracker, thread_id)
 
-        # Simulate steward reviewing and approving
-        print("\n  👩‍💼 Steward reviewing...")
-        await asyncio.sleep(1)  # pretend steward is reading
-        decision = {
-            "approved": True,
-            "approved_platforms": ["shopify", "etsy"],
-            "note": "Looks great! Add a gift-wrap option.",
-        }
-        print("  ✅ Decision: approved for Shopify + Etsy")
-
-        # Resume with steward's decision
-        state = await agent.resume(decision, thread_id=thread_id)
-
-    # Show results
-    print(f"\n{'=' * 60}")
-    print("  📊 FINAL REPORT")
-    print(f"{'=' * 60}")
-    print(f"  Published: {state.get('published')}")
-    print(f"  Title: {state.get('title', 'N/A')[:60]}...")
-    print(f"  Token usage: {tracker.total_tokens():,}")
-    print(f"  Total cost: ${tracker.total_cost():.4f}")
-    print(f"  Node history: {[t.node for t in state.get('_node_history', [])]}")
-    print(f"{'=' * 60}")
+    _print_report(state, tracker)
 
 
 if __name__ == "__main__":

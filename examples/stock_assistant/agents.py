@@ -270,16 +270,9 @@ BIDIRECTIONAL_PLAN = (
 )
 
 
-def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent]:
-    """Build the three pipeline agents for a given risk mode.
-
-    The returned agents have mode-specific goals and personalities so that
-    conservative/normal/aggressive requests produce appropriately different
-    advice. Tools pick up the same mode via the context-var set by the caller.
-    """
-    risk_instruction, risk_personality = _risk_personality(risk_mode)
-
-    analyst = kg.Agent(
+def _make_analyst(risk_instruction: str, risk_personality: str) -> kg.Agent:
+    """Portfolio analyst: the user-facing position advisor."""
+    return kg.Agent(
         role="personal portfolio analyst",
         goal=(
             "Help the user make better trading decisions for stocks they own. "
@@ -315,7 +308,10 @@ def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent
         max_iterations=6,
     )
 
-    researcher = kg.Agent(
+
+def _make_researcher(risk_instruction: str, risk_personality: str) -> kg.Agent:
+    """Researcher: regime and key-level analysis for one company."""
+    return kg.Agent(
         role="stock researcher",
         goal=(
             "Understand a company from price, fundamentals, and technicals. "
@@ -331,7 +327,10 @@ def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent
         max_iterations=4,
     )
 
-    strategist = kg.Agent(
+
+def _make_strategist(risk_instruction: str, risk_personality: str) -> kg.Agent:
+    """Strategist: turns research into concrete short-term plans."""
+    return kg.Agent(
         role="trading strategist",
         goal=(
             "Turn research and portfolio context into concrete trading suggestions "
@@ -352,7 +351,20 @@ def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent
         max_iterations=3,
     )
 
-    return analyst, researcher, strategist
+
+def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent]:
+    """Build the three pipeline agents for a given risk mode.
+
+    The returned agents have mode-specific goals and personalities so that
+    conservative/normal/aggressive requests produce appropriately different
+    advice. Tools pick up the same mode via the context-var set by the caller.
+    """
+    risk_instruction, risk_personality = _risk_personality(risk_mode)
+    return (
+        _make_analyst(risk_instruction, risk_personality),
+        _make_researcher(risk_instruction, risk_personality),
+        _make_strategist(risk_instruction, risk_personality),
+    )
 
 
 # Module-level normal-mode agents for backward compatibility.

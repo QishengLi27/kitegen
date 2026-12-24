@@ -164,7 +164,12 @@ async def _paper_tick_locked(force: bool = False) -> dict:
 
     # 4. Execute with rule enforcement, then forced stop-loss sweeps
     tctx = _TradeContext(
-        account=account, config=config, prices=prices, equity=equity, today=date.today()
+        account=account,
+        config=config,
+        prices=prices,
+        equity=equity,
+        today=date.today(),
+        tradable=is_symbol_tradable,
     )
     executed: list = []
     blocked: list[dict] = []

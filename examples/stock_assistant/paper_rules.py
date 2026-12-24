@@ -7,21 +7,28 @@ agent can never violate hard constraints.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
-from examples.stock_assistant.paper import PaperAccount, is_symbol_tradable
+from examples.stock_assistant.paper import PaperAccount
 
 
 @dataclass
 class _TradeContext:
-    """Everything a decision needs for rule enforcement."""
+    """Everything a decision needs for rule enforcement.
+
+    ``tradable`` is injected by the engine so the rules stay pure: no
+    ambient wall-clock lookups inside enforcement, and tests control a
+    single seam (``paper_engine.is_symbol_tradable``).
+    """
 
     account: PaperAccount
     config: object
     prices: dict[str, float]
     equity: float
     today: date
+    tradable: Callable[[str], tuple[bool, str]]
 
 
 def _apply_decision(d, tctx: _TradeContext):
@@ -45,7 +52,7 @@ def _apply_decision(d, tctx: _TradeContext):
 
     # Per-market trading hours: an A-share can't trade during US hours
     # even though the global tick gate saw "some market open"
-    tradable, why_not = is_symbol_tradable(symbol)
+    tradable, why_not = tctx.tradable(symbol)
     if not tradable:
         return None, {"symbol": symbol, "reason": why_not}
 
@@ -102,7 +109,7 @@ def _forced_stop_losses(tctx: _TradeContext, executed: list, blocked: list[dict]
         if price is None:
             continue
 
-        tradable, _ = is_symbol_tradable(symbol)
+        tradable, _ = tctx.tradable(symbol)
         if not tradable:
             continue  # market closed -- the stop stays armed
 

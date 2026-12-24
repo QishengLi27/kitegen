@@ -93,7 +93,10 @@ Symbol resolution order: direct code → static name map → smartbox search.
 
 ```
 examples/stock_assistant/
-  agents.py      3 agents + pipeline graph (research → strategy → advice)
+  agents.py      LLM setup + 3 agent factories (analyst/researcher/strategist)
+  prompts.py     risk-mode instructions + mandatory advice structure
+  pipeline.py    research → strategy → advice graph, per-mode cache
+  portfolio_tools.py position-management @tools (record/remove/stop/target)
   tools.py       @tool facade: lookup, fundamentals, technicals, signals, sizing
   market_data.py quote/history fetching (Tencent/yahooquery, China-first)
   symbols.py     name/code resolution (static map + Tencent smartbox)
@@ -101,10 +104,15 @@ examples/stock_assistant/
   risk.py        risk-mode profiles and per-request context
   portfolio.py   Portfolio/Position models, JSON persistence
   monitor.py     alert checks, dedup, daily briefing, kg.to_worker loop
-  paper.py       paper-trading config/account/rules (caps, T+1, stop-loss)
-  paper_engine.py paper tick loop: data -> agent decision -> rule enforcement
+  paper.py       paper-trading config/account/models (caps, T+1, stop-loss)
+  paper_engine.py paper tick orchestration + background worker
+  paper_research.py research digests for the decision prompt (shared cache)
+  paper_rules.py rule enforcement: caps, cash limits, forced stop-loss
   cache.py       shared research-report cache (chat + paper trader)
-  backend.py     FastAPI: chat SSE + portfolio/alerts/briefing/paper endpoints
+  backend.py     app assembly + alerts/usage/briefing/portfolio endpoints
+  chat.py        /chat SSE + /reset endpoints (APIRouter)
+  paper_routes.py /paper/* endpoints (APIRouter)
+  session_store.py chat sessions + usage persistence
   data/          personal portfolio + alerts (gitignored)
   frontend/      React app (Vite) — streaming chat, stage stepper, alerts panel
   static/        legacy static frontend (reference)

@@ -1,4 +1,4 @@
-"""kitegen.memory — Pluggable conversation memory for agents.
+"""kitegen.memory -- Pluggable conversation memory for agents.
 
 Same pattern as LLMAdapter: a protocol, one simple built-in, bring your own.
 
@@ -12,7 +12,7 @@ Usage:
 
 Each run, previous exchanges are injected between the system prompt and
 the current user message. After the run, the new exchange is recorded.
-Memory is in-process — for persistence across restarts, implement the
+Memory is in-process -- for persistence across restarts, implement the
 protocol with a file/database backend.
 """
 
@@ -26,7 +26,7 @@ from kitegen.llm import Message
 class Memory(Protocol):
     """Protocol for agent memory backends.
 
-    Implementations must provide add/get/clear/__len__ — kitegen internals
+    Implementations must provide add/get/clear/__len__ -- kitegen internals
     (e.g. memory rebuilds) rely on all four.
     """
 
@@ -48,7 +48,7 @@ class Memory(Protocol):
 
 
 class BufferMemory:
-    """Sliding-window memory — keeps the most recent ``size`` messages."""
+    """Sliding-window memory -- keeps the most recent ``size`` messages."""
 
     def __init__(self, size: int = 10):
         """Keep at most ``size`` recent messages."""

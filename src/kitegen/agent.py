@@ -1,4 +1,4 @@
-"""kitegen.agent — Role-based LLM agent with tools.
+"""kitegen.agent -- Role-based LLM agent with tools.
 
 Usage:
     agent = Agent(
@@ -9,7 +9,7 @@ Usage:
     )
     result = await agent.run({"input": "quantum computing"})
 
-Agents are Executables — they can be graph nodes, task runners, or standalone.
+Agents are Executables -- they can be graph nodes, task runners, or standalone.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ _log = logging.getLogger("kitegen.agent")
 class Agent(Runnable):
     """A role-based LLM agent with tools.
 
-    Runs a ReAct-style loop: call LLM → execute tools → feed results → repeat.
+    Runs a ReAct-style loop: call LLM -> execute tools -> feed results -> repeat.
     Implements ``Runnable``, so it works standalone or as a graph node.
     """
 
@@ -66,7 +66,7 @@ class Agent(Runnable):
         self.max_iterations = max_iterations
         # Optional force-stop hook: evaluated with the message list after
         # each tool round; returning a string ends the loop with that string
-        # as the final answer. None (default) = standard ReAct — the model
+        # as the final answer. None (default) = standard ReAct -- the model
         # decides when to stop.
         self.stop_policy = stop_policy
         self._system_prompt = system_prompt
@@ -80,7 +80,7 @@ class Agent(Runnable):
         # injected between the system prompt and the current user message.
         self.memory = memory
 
-    # ── System prompt ──────────────────────────────────────────────────
+    # -- System prompt --------------------------------------------------
 
     def _render_system_prompt(self) -> str:
         if self._system_prompt:
@@ -105,7 +105,7 @@ class Agent(Runnable):
 
         return "\n\n".join(parts)
 
-    # ── Input extraction ───────────────────────────────────────────────
+    # -- Input extraction -----------------------------------------------
 
     def _build_user_message(self, state: dict[str, Any]) -> str:
         """Extract the user's input from state."""
@@ -115,14 +115,14 @@ class Agent(Runnable):
         public = {k: v for k, v in state.items() if not k.startswith("_")}
         return str(public) if public else ""
 
-    # ── Execute ────────────────────────────────────────────────────────
+    # -- Execute --------------------------------------------------------
 
     async def execute(
         self, state: dict[str, Any], context: Context | None = None
     ) -> dict[str, Any]:
         """Run the agent's tool-calling loop. Updates and returns state.
 
-        ``context`` is optional — standalone runs get a fresh one. When the
+        ``context`` is optional -- standalone runs get a fresh one. When the
         agent runs as a graph node, the graph passes a context carrying the
         shared event bus, so this agent's tool events flow into the graph
         stream naturally.
@@ -140,7 +140,7 @@ class Agent(Runnable):
             return state
         except BudgetExceededError as e:
             _log.warning(
-                "[%s] token budget exceeded (%d/%d) — returning partial state",
+                "[%s] token budget exceeded (%d/%d) -- returning partial state",
                 self.role,
                 e.used,
                 e.limit,
@@ -187,7 +187,7 @@ class Agent(Runnable):
                         return state
                 continue  # Loop: feed results back to LLM
 
-            # Final answer — no tool calls
+            # Final answer -- no tool calls
             _log.info("[%s] final answer (%d chars)", self.role, len(response.content or ""))
             content = response.content or ""
             state[self.output_key] = self._finalize_output(content, user_text)
@@ -197,7 +197,7 @@ class Agent(Runnable):
         # without tools so the model summarizes what it gathered instead of
         # silently returning a truncated tool-loop state.
         _log.warning(
-            "[%s] max iterations (%d) reached — requesting final answer",
+            "[%s] max iterations (%d) reached -- requesting final answer",
             self.role,
             self.max_iterations,
         )
@@ -313,7 +313,7 @@ class Agent(Runnable):
     def _finalize_output(self, content: str, user_text: str) -> Any:
         """Parse structured output if a schema is set.
 
-        The exchange is recorded in memory only after a successful parse —
+        The exchange is recorded in memory only after a successful parse --
         a failed parse must not pollute the agent's memory with garbage.
         """
         if self.output_schema is None:
@@ -333,7 +333,7 @@ class Agent(Runnable):
         if hasattr(self.output_schema, "model_validate_json"):
             parsed = self.output_schema.model_validate_json(cleaned)
         else:
-            # Plain dataclass / constructor — parse dict and splat
+            # Plain dataclass / constructor -- parse dict and splat
             try:
                 data = json.loads(cleaned)
                 parsed = self.output_schema(**data)

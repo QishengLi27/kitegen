@@ -1,4 +1,4 @@
-"""examples.stock_assistant.cache — Research report cache.
+"""examples.stock_assistant.cache -- Research report cache.
 
 Separates the slow, cacheable research report from the real-time advice
 stage. A research report (company picture, trend regime) changes on a
@@ -23,7 +23,7 @@ TTL_HOURS = float(os.getenv("RESEARCH_CACHE_TTL_HOURS", "4"))
 # The chat pipeline and the paper trader can generate research for the
 # same symbol concurrently. os.replace is the load-bearing fix (atomic
 # even across processes); the lock guards same-process threads. IMPORTANT:
-# the critical section is fully synchronous — never add an `await` inside
+# the critical section is fully synchronous -- never add an `await` inside
 # `with _lock:` or a blocking acquire would stall the event loop.
 _lock = threading.Lock()
 

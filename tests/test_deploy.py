@@ -1,4 +1,4 @@
-"""Tests for kitegen.deploy — to_worker scheduling."""
+"""Tests for kitegen.deploy -- to_worker scheduling."""
 
 import asyncio
 import contextlib
@@ -76,7 +76,7 @@ async def test_to_worker_callable_interval():
 
 
 async def test_to_worker_interval_callable_failure_falls_back():
-    """A raising interval callable logs and falls back — worker survives."""
+    """A raising interval callable logs and falls back -- worker survives."""
     calls = []
     stop = asyncio.Event()
 
@@ -90,7 +90,7 @@ async def test_to_worker_interval_callable_failure_falls_back():
 
     # First run happens immediately; then the broken interval is hit,
     # the fallback (300s) is logged, but the stop_event fires on the
-    # second run — cancel instead of waiting 300s
+    # second run -- cancel instead of waiting 300s
     worker = asyncio.create_task(kg.to_worker(task, interval=broken_interval, stop_event=stop))
     await asyncio.sleep(0.1)
     worker.cancel()

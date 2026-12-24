@@ -1,4 +1,4 @@
-"""kitegen.checkpoint — State persistence for graph execution.
+"""kitegen.checkpoint -- State persistence for graph execution.
 
 Default: MemorySaver (in-memory dict, sessions lost on restart).
 Optional: PostgresSaver (~40 lines of SQL, add yourself).

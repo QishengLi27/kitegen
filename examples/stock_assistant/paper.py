@@ -1,4 +1,4 @@
-"""examples.stock_assistant.paper — Paper trading account, config, and persistence.
+"""examples.stock_assistant.paper -- Paper trading account, config, and persistence.
 
 A virtual trading account isolated from the user's real portfolio
 (examples/stock_assistant/data/paper/). The engine enforces configurable rules:
@@ -26,7 +26,7 @@ from examples.stock_assistant.risk import RISK_MODES
 DATA_DIR = Path(__file__).parent / "data" / "paper"
 
 
-# ── Config ───────────────────────────────────────────────────────────────────
+# -- Config -------------------------------------------------------------------
 
 
 # Default paper-trading rule parameters per risk mode. These are used when a
@@ -111,7 +111,7 @@ def is_symbol_tradable(symbol: str, now: datetime | None = None) -> tuple[bool, 
     """Check whether THIS symbol's market is in session.
 
     An A-share (.SS/.SZ) is only tradable during CN hours, HK during HK
-    hours, and US symbols during US hours — even if another market is open.
+    hours, and US symbols during US hours -- even if another market is open.
     """
     now = now or datetime.now()
     if now.weekday() >= 5:
@@ -124,7 +124,7 @@ def is_symbol_tradable(symbol: str, now: datetime | None = None) -> tuple[bool, 
     return False, f"{market} market closed ({hm})"
 
 
-# ── Models ───────────────────────────────────────────────────────────────────
+# -- Models -------------------------------------------------------------------
 
 
 @dataclass
@@ -165,7 +165,7 @@ def _save_json(path: Path, data: Any) -> None:
     os.replace(tmp, path)
 
 
-# ── Config persistence ───────────────────────────────────────────────────────
+# -- Config persistence -------------------------------------------------------
 
 
 def load_config() -> PaperConfig:
@@ -192,7 +192,7 @@ def save_config(config: PaperConfig) -> None:
 def update_config_from_dict(current: PaperConfig, data: dict) -> PaperConfig:
     """Build an updated config from a partial dict (e.g. an API request body).
 
-    risk_mode may be sent alone — when it changes and the derived rule
+    risk_mode may be sent alone -- when it changes and the derived rule
     parameters (max_position_pct, stop_loss_pct) are not explicitly
     provided, they adopt the mode's recommended profile.
     """
@@ -225,7 +225,7 @@ def update_config_from_dict(current: PaperConfig, data: dict) -> PaperConfig:
     )
 
 
-# ── Account persistence ──────────────────────────────────────────────────────
+# -- Account persistence ------------------------------------------------------
 
 
 class PaperAccount:

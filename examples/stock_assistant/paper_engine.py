@@ -1,8 +1,8 @@
-"""examples.stock_assistant.paper_engine — Paper trading engine.
+"""examples.stock_assistant.paper_engine -- Paper trading engine.
 
 One tick:
   1. Fetch prices + compute_signal for the universe
-  2. The decision agent proposes trades (structured output — TradeDecisions)
+  2. The decision agent proposes trades (structured output -- TradeDecisions)
   3. Rule enforcement: position caps, cash checks, T+1, forced stop-loss
   4. Execute simulated trades, snapshot the equity curve, persist
 
@@ -44,7 +44,7 @@ except ImportError as _e:  # pydantic ships with fastapi in the demo
 logger = logging.getLogger("kitegen.paper")
 
 
-# ── Structured decision types ────────────────────────────────────────────────
+# -- Structured decision types ------------------------------------------------
 
 
 class TradeDecision(BaseModel):
@@ -60,13 +60,13 @@ class TradeDecisions(BaseModel):
     )
 
 
-# ── Decision agent ───────────────────────────────────────────────────────────
+# -- Decision agent -----------------------------------------------------------
 
 DECISION_SYSTEM_PROMPT = """You are a disciplined quantitative trader managing a paper trading account.
 
 You receive the account state and technical signals for a set of symbols.
-Decide the trades for THIS tick. Output STRICT JSON only — no markdown, no
-commentary — exactly in this shape:
+Decide the trades for THIS tick. Output STRICT JSON only -- no markdown, no
+commentary -- exactly in this shape:
 
 {"decisions": [
   {"symbol": "600519.SS", "action": "buy", "shares": 100, "reason": "one sentence"},
@@ -76,9 +76,9 @@ commentary — exactly in this shape:
 Rules:
 - action is exactly one of "buy" | "sell" | "hold"
 - For "sell", shares=0 means sell the entire position; the engine clamps to held quantity
-- For "buy", shares must respect cash and position caps — the engine rejects oversized buys
+- For "buy", shares must respect cash and position caps -- the engine rejects oversized buys
 - T+1 is enforced by the engine; do not avoid selling only because of it
-- Only trade on clear signals. "hold" is a valid decision — do not force trades
+- Only trade on clear signals. "hold" is a valid decision -- do not force trades
 - Be risk-aware: cut losses, let winners run, never chase
 """
 
@@ -99,9 +99,9 @@ paper_trader = kg.Agent(
 )
 
 
-# ── Research reports ─────────────────────────────────────────────────────────
+# -- Research reports ---------------------------------------------------------
 
-# Research text is long — the decision prompt carries a digest per symbol
+# Research text is long -- the decision prompt carries a digest per symbol
 RESEARCH_DIGEST_CHARS = 500
 
 
@@ -125,7 +125,7 @@ async def _ensure_research(prices: dict[str, float]) -> dict[str, str]:
                         "input": (
                             f"Analyze {symbol} for a trading decision. Cover: "
                             f"trend regime (bull/bear/range), key support/resistance "
-                            f"levels, and the main risks. Be concise — 250 words max."
+                            f"levels, and the main risks. Be concise -- 250 words max."
                         ),
                     }
                 )
@@ -142,12 +142,12 @@ async def _ensure_research(prices: dict[str, float]) -> dict[str, str]:
                 report = "(research unavailable)"
 
         digests[symbol] = report[:RESEARCH_DIGEST_CHARS] + (
-            "…" if len(report) > RESEARCH_DIGEST_CHARS else ""
+            "..." if len(report) > RESEARCH_DIGEST_CHARS else ""
         )
     return digests
 
 
-# ── Tick ─────────────────────────────────────────────────────────────────────
+# -- Tick ---------------------------------------------------------------------
 
 _tick_lock = asyncio.Lock()
 
@@ -156,12 +156,12 @@ async def paper_tick(force: bool = False) -> dict:
     """Run one check-and-trade pass. Returns a summary of what happened.
 
     With ``force=False`` (default), ticks outside trading hours are skipped
-    (config.trading_hours_only). Pass ``force=True`` to bypass — useful for
+    (config.trading_hours_only). Pass ``force=True`` to bypass -- useful for
     manual testing.
 
     Serialized by a process-wide lock: manual /paper/tick and the background
     worker can overlap, and concurrent ticks would corrupt the account
-    (load → mutate → save interleaving).
+    (load -> mutate -> save interleaving).
     """
     async with _tick_lock:
         return await _paper_tick_locked(force)
@@ -173,7 +173,7 @@ async def _paper_tick_locked(force: bool = False) -> dict:
     # The configured risk mode drives both the deterministic tools
     # (compute_signal thresholds) and the decision prompt this tick.
     set_risk_mode(config.risk_mode)
-    universe = get_universe(config)  # once — the gate and the tick share it
+    universe = get_universe(config)  # once -- the gate and the tick share it
 
     skip = _tick_gate(config, universe, force)
     if skip is not None:
@@ -189,10 +189,10 @@ async def _paper_tick_locked(force: bool = False) -> dict:
 
     # 2. Research reports: cached within TTL; generate via market_researcher
     #    on miss/stale and store in the shared research cache (also used by
-    #    the chat assistant — one report serves both).
+    #    the chat assistant -- one report serves both).
     reports = await _ensure_research(prices)
 
-    # 3. Agent decides (structured output — TradeDecisions instance)
+    # 3. Agent decides (structured output -- TradeDecisions instance)
     equity = account.equity(prices)
     prompt = _decision_prompt(config, account, equity, signals, reports)
     try:
@@ -200,7 +200,7 @@ async def _paper_tick_locked(force: bool = False) -> dict:
         parsed = result.get("output")
         decisions = list(parsed.decisions) if parsed else []
     except ValueError as e:
-        # Structured-output parse failure — skip this tick rather than
+        # Structured-output parse failure -- skip this tick rather than
         # executing anything on malformed output
         logger.error("[paper] agent output unparseable: %s", e)
         return {"status": "parse_error", "message": str(e)[:300]}
@@ -245,7 +245,7 @@ def _tick_gate(config, universe: list[str], force: bool) -> dict | None:
     tradable_symbols = [s for s, (ok, _) in tradability.items() if ok]
     if universe and not tradable_symbols:
         closed = ", ".join(f"{s} ({tradability[s][1]})" for s in universe)
-        logger.info("[paper] tick skipped: all universe symbols closed — %s", closed)
+        logger.info("[paper] tick skipped: all universe symbols closed -- %s", closed)
         return {"status": "skipped", "reason": f"all symbols' markets closed: {closed}"}
     return None
 
@@ -259,7 +259,7 @@ async def _gather_market_data(universe: list[str]) -> tuple[dict[str, float], di
         if symbol not in prices:
             continue
         result = await compute_signal.invoke({"symbol": symbol}, kg.Context())
-        # Full signal text — indicators, ATR key levels, and the vote summary
+        # Full signal text -- indicators, ATR key levels, and the vote summary
         # all inform the decision
         signals[symbol] = result.strip()
     return prices, signals
@@ -305,7 +305,7 @@ def _apply_decision(d, tctx: _TradeContext):
     rule blocks it, or ``(None, None)`` for a hold.
     """
     try:
-        # TradeDecision is a typed object (pydantic/dataclass) — attribute access
+        # TradeDecision is a typed object (pydantic/dataclass) -- attribute access
         symbol = str(d.symbol).upper().strip()
         action = str(d.action).lower()
         shares = int(d.shares or 0)
@@ -367,7 +367,7 @@ def _apply_buy(symbol: str, shares: int, price: float, reason: str, tctx: _Trade
 def _forced_stop_losses(tctx: _TradeContext, executed: list, blocked: list[dict]) -> None:
     """Sell positions that breached their stop-loss (agent-independent).
 
-    A stop can only execute when the symbol's own market is open — a 2 AM
+    A stop can only execute when the symbol's own market is open -- a 2 AM
     forced sell of an A-share is not possible in reality, so it's skipped
     and remains armed for the next session.
     """
@@ -378,7 +378,7 @@ def _forced_stop_losses(tctx: _TradeContext, executed: list, blocked: list[dict]
 
         tradable, _ = is_symbol_tradable(symbol)
         if not tradable:
-            continue  # market closed — the stop stays armed
+            continue  # market closed -- the stop stays armed
 
         if price <= pos.cost_basis * (1 - tctx.config.stop_loss_pct):
             try:
@@ -447,33 +447,33 @@ async def start_paper_trader() -> None:
     """Background worker: run a tick every check_interval_min minutes.
 
     The interval is re-read from config after every tick (callable interval
-    on to_worker) — changing check_interval_min in the UI takes effect
+    on to_worker) -- changing check_interval_min in the UI takes effect
     without restarting the server.
     """
 
     async def _loop_tick() -> None:
         summary = await paper_tick()
-        # Log EVERY tick — a hold decision is a result, not silence
+        # Log EVERY tick -- a hold decision is a result, not silence
         if summary.get("executed"):
-            logger.info("[paper] tick done — %d trade(s) executed", len(summary["executed"]))
+            logger.info("[paper] tick done -- %d trade(s) executed", len(summary["executed"]))
         elif summary.get("status") == "skipped":
             logger.info("[paper] tick skipped: %s", summary.get("reason"))
         elif summary.get("status") != "ok":
-            # parse_error / no_data / error — a malfunction, not a hold
+            # parse_error / no_data / error -- a malfunction, not a hold
             logger.warning("[paper] tick failed: %s", summary)
         elif summary.get("blocked"):
             logger.info(
-                "[paper] tick done — no trades, %d blocked: %s",
+                "[paper] tick done -- no trades, %d blocked: %s",
                 len(summary["blocked"]),
                 "; ".join(f"{b['symbol']}: {b['reason']}" for b in summary["blocked"][:3]),
             )
         else:
-            logger.info("[paper] tick done — no trades (agent held)")
+            logger.info("[paper] tick done -- no trades (agent held)")
 
     config = load_config()
-    rebuild_trader_memory()  # survive restarts: memory ← trades.json
+    rebuild_trader_memory()  # survive restarts: memory <- trades.json
     logger.info(
-        "[paper] paper trader starting — interval=%smin, capital=%s",
+        "[paper] paper trader starting -- interval=%smin, capital=%s",
         config.check_interval_min,
         config.initial_capital,
     )

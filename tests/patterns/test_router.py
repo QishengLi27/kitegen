@@ -1,4 +1,4 @@
-"""Tests for kitegen.patterns.router — LLM-based routing node."""
+"""Tests for kitegen.patterns.router -- LLM-based routing node."""
 
 import pytest
 

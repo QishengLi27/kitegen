@@ -26,7 +26,7 @@
 
 ## Code rules (machine-checked where marked)
 
-- **English only**: all code, comments, docs, and string literals are native US English. Non-ASCII text only as external runtime data, never in source.
+- **English only**: all code, comments, docs, and string literals are native US English. Non-ASCII text only as external runtime data, never in source. Python files are pure ASCII *[CI]*.
 - Naming: `snake_case` funcs/vars, `PascalCase` classes, `UPPER_SNAKE` constants, `_private`. Booleans: `is_/has_/should_`. No abbreviations beyond `llm/id/url/cfg`. Exceptions end in `Error`. *[ruff]*
 - Files: target ≤ 300 lines, hard cap 1000. One responsibility per file. *[review]*
 - Functions: ≤ 30 lines target, 60 max; complexity ≤ 10 *[ruff C901]*; nesting ≤ 3; params ≤ 5 (config constructors exempt).

@@ -1,4 +1,4 @@
-"""Tests for kitegen.capability — capability catalog rendering.
+"""Tests for kitegen.capability -- capability catalog rendering.
 
 The catalog is a prompt artifact: compact text injected into plan-node
 prompts so the planner knows what capabilities exist, what they cost,

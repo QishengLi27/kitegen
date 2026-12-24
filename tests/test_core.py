@@ -1,4 +1,4 @@
-"""Tests for kitegen.core — Executable, Context, events, retry, interrupt."""
+"""Tests for kitegen.core -- Executable, Context, events, retry, interrupt."""
 
 import pytest
 

@@ -1,4 +1,4 @@
-"""Tests for token streaming — LLMStreamChunk, chat_stream, TokenEvent flow."""
+"""Tests for token streaming -- LLMStreamChunk, chat_stream, TokenEvent flow."""
 
 from types import SimpleNamespace
 from typing import Any
@@ -104,7 +104,7 @@ async def test_adapter_without_chat_stream_still_streams_one_chunk():
     assert state["output"] == "full answer"
 
 
-# ── OpenAI-style stream accumulation ───────────────────────────────────────
+# -- OpenAI-style stream accumulation ---------------------------------------
 
 
 def make_chunk(content=None, tool_deltas=None, usage=None):

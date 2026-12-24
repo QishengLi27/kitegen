@@ -1,4 +1,4 @@
-"""Tests for kitegen.patterns.deep_research — iterative research flow."""
+"""Tests for kitegen.patterns.deep_research -- iterative research flow."""
 
 import kitegen as kg
 from kitegen.patterns import deep_research

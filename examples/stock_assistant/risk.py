@@ -39,7 +39,7 @@ RISK_PROFILES = {
 
 _RISK_MODE_VAR: contextvars.ContextVar[str] = contextvars.ContextVar(
     "risk_mode",
-    default=os.getenv("RISK_MODE", "normal").lower().strip(),  # noqa: B039 — str is immutable
+    default=os.getenv("RISK_MODE", "normal").lower().strip(),  # noqa: B039 -- str is immutable
 )
 
 

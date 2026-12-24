@@ -1,4 +1,4 @@
-"""kitegen.contrib.llm — Legacy convenience helpers for direct LLM calls.
+"""kitegen.contrib.llm -- Legacy convenience helpers for direct LLM calls.
 
 This module is kept for backward compatibility. It is not part of the core
 framework. New code should use the LLM adapter interface in `kitegen.llm`.

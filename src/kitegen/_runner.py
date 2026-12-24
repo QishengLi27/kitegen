@@ -1,7 +1,7 @@
-"""kitegen._runner — Compiled graph runner (private module).
+"""kitegen._runner -- Compiled graph runner (private module).
 
 Holds the ``Agent`` produced by ``Graph.compile()`` plus the ContextVars
-that carry per-run streaming state. Not part of the public API — import
+that carry per-run streaming state. Not part of the public API -- import
 ``Graph`` and ``stream_event`` from ``kitegen.graph`` instead.
 """
 
@@ -87,12 +87,12 @@ class Agent(Runnable):
         """Execute a node with retry logic.
 
         The node is wrapped via ``as_executable`` and receives the run's
-        Context — plain one-argument functions are untouched, two-argument
+        Context -- plain one-argument functions are untouched, two-argument
         functions get the Context, and Runnable nodes (e.g. Agent) receive
         the shared event bus directly.
 
         Returns:
-            (state, interrupt_payload) — interrupt_payload is None on success,
+            (state, interrupt_payload) -- interrupt_payload is None on success,
             or the value passed to interrupt() if the node paused.
         """
         runner = as_executable(node_fn)
@@ -342,7 +342,7 @@ class Agent(Runnable):
 
         Without a context this behaves like ``invoke()``. When the graph is
         a node inside an outer run, the parent's context carries the shared
-        event bus — every inner event lands in it with paths qualified by
+        event bus -- every inner event lands in it with paths qualified by
         the parent's path (e.g. ``outer/inner_node``).
         """
         if context is None:
@@ -399,7 +399,7 @@ class Agent(Runnable):
 
         q: asyncio.Queue = asyncio.Queue()
         token_q = _stream_queue.set(q)
-        # Capture the generator's context now — when the caller closes the
+        # Capture the generator's context now -- when the caller closes the
         # stream early, the finally block runs in the caller's context and
         # ContextVar tokens must be reset in the context that created them.
         cleanup_ctx = contextvars.copy_context()
@@ -462,7 +462,7 @@ class Agent(Runnable):
         """Resume a graph paused by interrupt().
 
         The resume data is returned from the interrupt() call inside the node.
-        Re-runs the interrupted node — the node is responsible for checking
+        Re-runs the interrupted node -- the node is responsible for checking
         whether it already processed the data (e.g. via state.get('done')).
         """
         if self._checkpointer:
@@ -478,7 +478,7 @@ class Agent(Runnable):
         # Mark that we should re-run the interrupted node
         state["_resume_from"] = state.pop("_interrupted_at")
 
-        # Pass the resume data — accessible to the node
+        # Pass the resume data -- accessible to the node
         state["_resume_data"] = data
 
         return await self.invoke(state, thread_id=thread_id)

@@ -1,4 +1,4 @@
-"""Tests for examples.stock_assistant.paper_engine — tick orchestration and rule enforcement."""
+"""Tests for examples.stock_assistant.paper_engine -- tick orchestration and rule enforcement."""
 
 import asyncio
 
@@ -17,7 +17,7 @@ def isolated(tmp_path, monkeypatch):
         "examples.stock_assistant.paper_engine.is_symbol_tradable",
         lambda symbol, now=None: (True, ""),
     )
-    # Research always cache-hits — tests never touch the LLM or real cache files
+    # Research always cache-hits -- tests never touch the LLM or real cache files
     monkeypatch.setattr(
         "examples.stock_assistant.paper_engine.get_cached_research",
         lambda symbol: {"report": "cached research report", "generated_at": "2026-08-17T10:00:00"},
@@ -25,7 +25,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "examples.stock_assistant.paper_engine.cache_research", lambda symbol, report: None
     )
-    # Explicit universe — otherwise get_universe falls back to the real
+    # Explicit universe -- otherwise get_universe falls back to the real
     # portfolio on disk, which tests must never depend on
     from examples.stock_assistant.paper import PaperConfig, save_config
 
@@ -39,7 +39,7 @@ class _FakeSignal:
 
 
 class _FakeTrader:
-    """Fake decision agent — returns the configured decision set."""
+    """Fake decision agent -- returns the configured decision set."""
 
     def __init__(self):
         self.output = None
@@ -59,7 +59,7 @@ def _set_prices(monkeypatch, mapping):
     def _fetch_all(symbols, timeout=15.0):
         return {s: mapping.get(s) for s in symbols}
 
-    # monitor._fetch_all is a SYNC function (runs in threads) — match it
+    # monitor._fetch_all is a SYNC function (runs in threads) -- match it
     monkeypatch.setattr("examples.stock_assistant.paper_engine._fetch_all", _fetch_all)
 
 
@@ -71,7 +71,7 @@ def test_forced_stop_loss_liquidates_position(isolated, monkeypatch):
         symbol="TEST",
         shares=100,
         cost_basis=100.0,
-        buy_date="2026-08-10",  # long ago — T+1 allows selling
+        buy_date="2026-08-10",  # long ago -- T+1 allows selling
     )
     acct.save()
 
@@ -122,7 +122,7 @@ def test_zero_price_decision_is_blocked(isolated, monkeypatch):
 
 
 def test_research_cache_miss_generates_and_caches(isolated, monkeypatch):
-    """Cache miss → market_researcher runs → report cached + fed to the agent."""
+    """Cache miss -> market_researcher runs -> report cached + fed to the agent."""
     acct = PaperAccount()
     acct.cash = 100_000
     acct.save()
@@ -201,7 +201,7 @@ def test_market_closed_blocks_decision(isolated, monkeypatch):
 
 
 def test_universe_aware_hours_skip(isolated, monkeypatch):
-    """A-share-only universe outside CN hours → whole tick skipped, no LLM."""
+    """A-share-only universe outside CN hours -> whole tick skipped, no LLM."""
     acct = PaperAccount()
     acct.cash = 100_000
     acct.save()
@@ -220,7 +220,7 @@ def test_universe_aware_hours_skip(isolated, monkeypatch):
         lambda symbol, now=None: (False, "CN market closed (22:00)"),
     )
 
-    # Any LLM/network activity must NOT happen — count calls
+    # Any LLM/network activity must NOT happen -- count calls
     fetch_calls = []
 
     def fake_fetch(symbols, timeout=15.0):
@@ -239,7 +239,7 @@ def test_universe_aware_hours_skip(isolated, monkeypatch):
 
 
 def test_tick_lock_serializes_concurrent_ticks(isolated, monkeypatch):
-    """Manual + worker ticks overlap — the lock must serialize them."""
+    """Manual + worker ticks overlap -- the lock must serialize them."""
     import examples.stock_assistant.paper_engine as engine
 
     call_order = []
@@ -256,6 +256,6 @@ def test_tick_lock_serializes_concurrent_ticks(isolated, monkeypatch):
         await asyncio.gather(engine.paper_tick(True), engine.paper_tick(True))
 
     asyncio.run(run())
-    # Serialized: start,end,start,end — never start,start (which would
+    # Serialized: start,end,start,end -- never start,start (which would
     # mean the lock is not held)
     assert call_order == ["start", "end", "start", "end"]

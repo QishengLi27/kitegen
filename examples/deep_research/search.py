@@ -1,7 +1,7 @@
 """Search tools for the deep_research example.
 
 ``wikipedia_search`` works without keys; ``tavily_search`` activates when
-``TAVILY_API_KEY`` is set. Both return ``[{title, url, snippet}]`` — the
+``TAVILY_API_KEY`` is set. Both return ``[{title, url, snippet}]`` -- the
 shape ``deep_research`` extracts citation sources from.
 """
 

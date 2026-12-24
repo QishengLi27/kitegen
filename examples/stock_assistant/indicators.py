@@ -61,7 +61,7 @@ def _macd(closes: list[float]) -> dict[str, Any]:
         return result
 
     result["hist"] = round(macd_line[-1] - macd_signal[-1], 4)
-    # Cross detection over the last 3 bars — the -1 bound keeps
+    # Cross detection over the last 3 bars -- the -1 bound keeps
     # macd_signal[-i-1] in range for short histories
     for i in range(1, min(3, len(macd_signal) - 1) + 1):
         if macd_line[-i] > macd_signal[-i] and macd_line[-i - 1] <= macd_signal[-i - 1]:
@@ -193,7 +193,7 @@ def _history_from_tencent(sym: str, days: int) -> list[dict[str, float]] | None:
 
 
 def _get_history(symbol: str, days: int = 80) -> list[dict[str, float]] | None:
-    """Fetch OHLC daily bars — Tencent-first for A-shares/HK (China-first
+    """Fetch OHLC daily bars -- Tencent-first for A-shares/HK (China-first
     ordering), yahooquery for US, with the other as fallback."""
     sym = resolve_symbol(symbol) or symbol.upper().strip()
     is_cn = sym.endswith(".SS") or sym.endswith(".SZ") or sym.endswith(".HK")

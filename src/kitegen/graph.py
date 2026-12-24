@@ -1,4 +1,4 @@
-"""kitegen.graph — State machine for LLM agents.
+"""kitegen.graph -- State machine for LLM agents.
 
 Core API:
     graph = Graph()
@@ -28,7 +28,7 @@ from kitegen.core import ConfigError, Context, Custom, Runnable
 if TYPE_CHECKING:
     from kitegen.checkpoint import Checkpointer
 
-# ── Types ────────────────────────────────────────────────────────────────
+# -- Types ----------------------------------------------------------------
 
 # Node callables are arity-aware: one argument receives just state, two
 # arguments receive (state, Context). Runnables are also accepted.
@@ -64,7 +64,7 @@ async def stream_event(data: Any) -> None:
         await q.put(Custom(node=_current_node_name.get(), data=data, path=_current_path.get()))
 
 
-# ── Graph Builder ────────────────────────────────────────────────────────
+# -- Graph Builder --------------------------------------------------------
 
 
 class Graph:
@@ -132,7 +132,7 @@ class Graph:
         turns a failed branch into an ``{"error", "item", "index"}`` entry
         and always completes the join.
 
-        ``interrupt()`` inside a branch is not supported — it is treated as
+        ``interrupt()`` inside a branch is not supported -- it is treated as
         a branch failure under both policies.
 
         Usage:

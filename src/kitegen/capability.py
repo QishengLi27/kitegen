@@ -1,8 +1,8 @@
-r"""kitegen.capability — capability catalog rendering for plan nodes.
+r"""kitegen.capability -- capability catalog rendering for plan nodes.
 
 The catalog is a *prompt artifact*, not a runtime: a compact text block
 injected into a planning node's prompt so the planner can see what
-capabilities exist, what they cost, and which ones write state — before
+capabilities exist, what they cost, and which ones write state -- before
 deciding which tools an execution node should receive.
 
 Tool metadata (`domain` / `cost` / `side_effect`) is annotated at

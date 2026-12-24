@@ -1,4 +1,4 @@
-"""Smoke tests for kitegen core — graph, checkpoint, interrupt, retry."""
+"""Smoke tests for kitegen core -- graph, checkpoint, interrupt, retry."""
 
 import asyncio
 
@@ -152,7 +152,7 @@ async def test_sync_node_auto_wrap():
     assert result["done"]
 
 
-# ── Streaming tests ───────────────────────────────────────────────────────
+# -- Streaming tests -------------------------------------------------------
 
 
 async def test_invoke_stream_basic():
@@ -279,7 +279,7 @@ async def test_invoke_stream_node_error():
 async def test_stream_event_noop_outside_invoke_stream():
     """stream_event() is a no-op when called outside invoke_stream()."""
     await kg.stream_event({"type": "token", "content": "ignored"})
-    # Should not raise — just a no-op
+    # Should not raise -- just a no-op
 
 
 async def test_invoke_stream_conditional():

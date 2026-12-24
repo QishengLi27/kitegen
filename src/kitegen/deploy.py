@@ -1,4 +1,4 @@
-"""kitegen.deploy — One-liner deployment: run any async task as a worker.
+"""kitegen.deploy -- One-liner deployment: run any async task as a worker.
 
 Usage:
     import asyncio
@@ -36,14 +36,14 @@ async def to_worker(
     """Run ``task()`` repeatedly every ``interval`` seconds until cancelled.
 
     The task runs immediately on start, then sleeps ``interval`` between runs.
-    Exceptions in the task are logged and do not stop the loop — the worker
+    Exceptions in the task are logged and do not stop the loop -- the worker
     keeps retrying on the next tick. Set ``stop_event`` (or cancel the
     returned coroutine's task) to stop.
 
     Args:
         task: Async callable taking no arguments.
         interval: Seconds between runs, or a zero-arg callable returning the
-            seconds. A callable is re-evaluated after every run — config
+            seconds. A callable is re-evaluated after every run -- config
             changes take effect without restarting the worker. Default 300.
         stop_event: Optional event; when set, the worker exits cleanly.
     """
@@ -53,14 +53,14 @@ async def to_worker(
         except asyncio.CancelledError:
             raise
         except Exception:
-            logger.exception("[kitegen] worker task failed — retrying at next tick")
+            logger.exception("[kitegen] worker task failed -- retrying at next tick")
 
         try:
             wait = interval() if callable(interval) else interval
         except Exception:
             # A config-driven interval callable that raises (corrupt config
             # file, bad value) must not kill the worker silently
-            logger.exception("[kitegen] worker interval callable failed — using 300s fallback")
+            logger.exception("[kitegen] worker interval callable failed -- using 300s fallback")
             wait = 300.0
 
         if stop_event is not None:

@@ -78,7 +78,7 @@ class Portfolio:
         return sorted_by_loss[:limit]
 
 
-# ── Persistence ──────────────────────────────────────────────────────────────
+# -- Persistence --------------------------------------------------------------
 
 
 def _portfolio_path(portfolio_id: str = "default") -> Path:

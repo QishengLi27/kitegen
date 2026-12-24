@@ -1,4 +1,4 @@
-"""kitegen.patterns.reflection — generator/critic improvement loop.
+"""kitegen.patterns.reflection -- generator/critic improvement loop.
 
 Usage:
     from kitegen.patterns import reflection
@@ -44,9 +44,9 @@ def reflection(
     input_key: str = "input",
     output_key: str = "output",
 ):
-    """Build a generator ↔ critic reflection loop as a compiled Graph.
+    """Build a generator <-> critic reflection loop as a compiled Graph.
 
-    The generator drafts; the critic scores (1–10) with a critique; the
+    The generator drafts; the critic scores (1-10) with a critique; the
     loop repeats while ``score < threshold`` and ``iterations <
     max_iterations``. The last draft becomes ``state[output_key]``.
 
@@ -54,13 +54,13 @@ def reflection(
         llm: Adapter shared by generator and critic.
         generator_prompt: Override for the generator's system prompt.
         critic_prompt: Override for the critic's system prompt.
-        threshold: Quality bar (1–10) the critic scores against.
+        threshold: Quality bar (1-10) the critic scores against.
         max_iterations: Cap on generate/critique rounds.
         input_key: State key to read the request from.
         output_key: State key that receives the final draft.
 
     Returns:
-        A compiled Graph — runnable standalone or as a nested node.
+        A compiled Graph -- runnable standalone or as a nested node.
     """
     generator, critic = _build_agents(
         llm,

@@ -35,7 +35,7 @@ def lookup_stock(symbol: str) -> str:
 
     Examples: AAPL, 0700.HK, 600519.SS, Tencent, Moutai (Kweichow Moutai).
 
-    Returns price, day range, and volume only — no fundamentals (use
+    Returns price, day range, and volume only -- no fundamentals (use
     get_fundamentals), no technical indicators (use get_technical_summary
     or compute_signal). This is the fast first stop to confirm a symbol
     resolves and get its current quote.
@@ -55,10 +55,10 @@ def get_fundamentals(symbol: str) -> str:
 
     Use to understand the company's financial health.
 
-    Calls an external data provider — slower than lookup_stock, and coverage
+    Calls an external data provider -- slower than lookup_stock, and coverage
     is limited for A-shares/HK stocks (may return P/E only, or nothing).
     Not needed for short-term trading questions; use for 'is this company
-    healthy / worth holding' questions. On failure it says so — fall back
+    healthy / worth holding' questions. On failure it says so -- fall back
     to lookup_stock + get_technical_summary instead of retrying.
     """
     from yahooquery import Ticker
@@ -148,8 +148,8 @@ def calculate_position_size(
         f"Portfolio equity: {equity:.2f}\n"
         f"Risk budget ({risk_pct}%): {risk_amount:.2f}\n"
         f"Entry: {entry} | Stop: {stop} | Risk/share: {per_share_risk:.2f}\n"
-        f"Suggested size: {shares} shares (cost ≈ {shares * entry:.2f})\n"
-        f"If stopped out, max loss ≈ {shares * per_share_risk:.2f}"
+        f"Suggested size: {shares} shares (cost ~ {shares * entry:.2f})\n"
+        f"If stopped out, max loss ~ {shares * per_share_risk:.2f}"
     )
 
 
@@ -254,7 +254,7 @@ def _format_signal(
         f"{sym} composite signal: {signal} (confidence {confidence}). "
         f"Trend {tech['trend']}, RSI {rsi} ({momentum}), "
         f"MACD {macd_state}, volatility {volatility}. "
-        f"Votes from: {', '.join(reasons) or 'none — mixed signals'}."
+        f"Votes from: {', '.join(reasons) or 'none -- mixed signals'}."
     )
     return (
         f"Signal: {signal}\n"
@@ -278,7 +278,7 @@ def _format_signal(
 def compute_signal(symbol: str, risk_mode: str | None = None) -> str:
     """Compute a composite technical signal for a stock.
 
-    Deterministic vote-based regime classification — no ML:
+    Deterministic vote-based regime classification -- no ML:
       - Trend vote:     price vs MA20 vs MA50 alignment
       - Momentum vote:  RSI zone (thresholds depend on risk mode)
       - MACD vote:      line vs signal, fresh crosses prioritized
@@ -288,7 +288,7 @@ def compute_signal(symbol: str, risk_mode: str | None = None) -> str:
 
     Also returns ATR-based key levels: support, resistance, stop-loss,
     and two take-profit targets. Use this whenever giving short-term
-    trading advice — base stop-loss/take-profit levels on these numbers.
+    trading advice -- base stop-loss/take-profit levels on these numbers.
 
     Args:
         risk_mode: conservative | normal | aggressive. Defaults to the
@@ -306,7 +306,7 @@ def compute_signal(symbol: str, risk_mode: str | None = None) -> str:
     profile = risk_profile(risk_mode)
     votes = _signal_votes(tech, profile)
     total = sum(v for _, v in votes)
-    # "strong" requires all three votes aligned — two votes with a mixed
+    # "strong" requires all three votes aligned -- two votes with a mixed
     # third is just bullish/bearish
     signal = (
         "strong_bullish"

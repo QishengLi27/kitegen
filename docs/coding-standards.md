@@ -30,7 +30,7 @@ Rules:
 5. **Use domain vocabulary consistently**: `Executable`, `Context`, `thread_id`, `checkpoint` mean one thing each. Don't introduce synonyms (`session_id` vs `thread_id`). *[review]*
 6. **Test names describe behavior**: `test_resume_merges_saved_state_under_new_state` — unit, scenario, expectation. *[review]*
 7. Exceptions end with `Error`; events (dataclasses in core) are bare nouns: `NodeStart`, `ToolCallEvent`.
-8. **English only**: all code, comments, docstrings, docs, examples, and string literals are native US English. Non-ASCII text may appear only as external data at runtime (e.g. API responses), never in the source. *[review]*
+8. **English only**: all code, comments, docstrings, docs, examples, and string literals are native US English. Non-ASCII text may appear only as external data at runtime (e.g. API responses), never in the source. Python files (src/tests/examples) are pure ASCII — em/en dashes, arrows, box-drawing, and emoji are replaced by ASCII equivalents (`--`, `->`, `-`). Markdown docs may keep standard English typography. *[CI: ASCII gate on .py]*
 
 ---
 

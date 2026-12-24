@@ -1,4 +1,4 @@
-"""Personal Stock Analyst — kitegen demo.
+"""Personal Stock Analyst -- kitegen demo.
 
 The agent reads your portfolio, fetches price/fundamental/technical data,
 and gives trading suggestions for the coming days and weeks.
@@ -61,7 +61,7 @@ logging.getLogger("kitegen").setLevel(logging.DEBUG)
 # Ensure a sample portfolio exists for first-time users
 ensure_sample_portfolio("default")
 
-# ── Session store ─────────────────────────────────────────────────────────
+# -- Session store ---------------------------------------------------------
 
 
 @dataclass
@@ -72,7 +72,7 @@ class Session:
 sessions: dict[str, Session] = {}
 
 
-# ── FastAPI ───────────────────────────────────────────────────────────────
+# -- FastAPI ---------------------------------------------------------------
 
 
 @asynccontextmanager
@@ -106,7 +106,7 @@ async def _autosave_usage() -> None:
     """Persist LLM usage history every 60s (survives restarts)."""
     while True:
         try:
-            save_usage()  # sync — file write is fast, don't block the loop on it
+            save_usage()  # sync -- file write is fast, don't block the loop on it
         except Exception:
             logging.getLogger("kitegen").exception("[usage] autosave failed")
         await asyncio.sleep(60)
@@ -121,7 +121,7 @@ def save_usage() -> None:
     _save_json(path, llm_tracker.to_dict())
 
 
-# ── Alerts endpoints ──────────────────────────────────────────────────────
+# -- Alerts endpoints ------------------------------------------------------
 
 
 @app.get("/alerts")
@@ -180,7 +180,7 @@ async def trigger_briefing(force: bool = False):
     try:
         alert = await generate_briefing(force=force)
         if alert is None:
-            # Already generated — return today's existing briefing
+            # Already generated -- return today's existing briefing
             for existing in load_alerts():
                 if existing.get("kind") == "briefing":
                     return {
@@ -196,9 +196,9 @@ async def trigger_briefing(force: bool = False):
 
 # Stage metadata for the /chat SSE stream
 _STAGE_LABELS = {
-    "research": "🔎 Step 1 · Research",
-    "strategy": "🎯 Step 2 · Strategy",
-    "advice": "💼 Step 3 · Advice",
+    "research": "Step 1 - Research",
+    "strategy": "Step 2 - Strategy",
+    "advice": "Step 3 - Advice",
 }
 
 # Agent roles emitted by ToolCallEvent/ToolResultEvent do not match the
@@ -221,13 +221,13 @@ def _sse(payload: dict) -> str:
 def _build_chat_state(session: Session, msg: str) -> tuple[dict, str | None]:
     """Assemble the pipeline input state from the session and message.
 
-    Returns ``(state, resolved_symbol)`` — the symbol doubles as the
+    Returns ``(state, resolved_symbol)`` -- the symbol doubles as the
     research-cache key downstream.
     """
     sym = resolve_symbol(msg)
     sym_hint = f"\n[Resolved stock symbol from query: {sym}]" if sym else ""
 
-    # Conversation history as separate context — the current question is
+    # Conversation history as separate context -- the current question is
     # the only thing that matters for THIS run
     history_text = ""
     if session.history:
@@ -240,7 +240,7 @@ def _build_chat_state(session: Session, msg: str) -> tuple[dict, str | None]:
     # Force-refresh keywords bypass the research cache
     force_research = any(k in msg.lower() for k in _FORCE_RESEARCH_KEYWORDS)
 
-    # Same thread_id per session is intentional — kitegen's checkpoint merge
+    # Same thread_id per session is intentional -- kitegen's checkpoint merge
     # semantics keep saved state as the base while the new keys win.
     state = {
         "user_message": msg + sym_hint,
@@ -372,7 +372,7 @@ async def _chat_event_stream(
         final_state = await pipeline_saver.load(thread_id)
         if final_state and final_state.get("output"):
             collected = final_state["output"]
-            # Split preserving newlines/spaces — the advice is markdown and
+            # Split preserving newlines/spaces -- the advice is markdown and
             # the frontend renders it; naive word-splitting would destroy
             # heading/table syntax.
             for piece in re.split(r"(\s+)", collected):
@@ -383,7 +383,7 @@ async def _chat_event_stream(
         if collected:
             session.history.append({"role": "assistant", "content": collected})
 
-        # Persist usage immediately — no waiting for the 60s autosave
+        # Persist usage immediately -- no waiting for the 60s autosave
         with contextlib.suppress(Exception):
             save_usage()
 
@@ -410,7 +410,7 @@ async def health():
     return {"status": "ok"}
 
 
-# ── Portfolio endpoints ───────────────────────────────────────────────────
+# -- Portfolio endpoints ---------------------------------------------------
 
 
 @app.get("/portfolio")
@@ -476,7 +476,7 @@ async def remove_position(symbol: str):
     return {"status": "ok"}
 
 
-# ── Paper trading endpoints ────────────────────────────────────────────────
+# -- Paper trading endpoints ------------------------------------------------
 
 
 @app.get("/paper")
@@ -534,7 +534,7 @@ async def update_paper_config(request: Request):
     except (ValueError, TypeError) as e:
         return {"status": "error", "message": str(e)}
 
-    # Validate ranges — a bad config (interval=0, pct>1, negative capital)
+    # Validate ranges -- a bad config (interval=0, pct>1, negative capital)
     # would busy-loop the worker or break the money math
     errors = []
     if updated.initial_capital <= 0:

@@ -1,4 +1,4 @@
-"""Tests for kitegen.patterns.react — ReAct factory and stop_policy."""
+"""Tests for kitegen.patterns.react -- ReAct factory and stop_policy."""
 
 import kitegen as kg
 from kitegen.patterns import react

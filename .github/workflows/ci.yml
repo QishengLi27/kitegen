@@ -27,6 +27,16 @@ jobs:
           ruff check src tests examples
           ruff format --check src tests examples
 
+      - name: ASCII-only Python source
+        run: |
+          python -c "
+          import pathlib, sys
+          bad = [str(p) for base in ('src', 'tests', 'examples')
+                 for p in pathlib.Path(base).rglob('*.py')
+                 if not p.read_text(encoding='utf-8').isascii()]
+          sys.exit('non-ASCII in: ' + ', '.join(bad) if bad else 0)
+          "
+
       - name: Mypy
         run: mypy src/kitegen
 

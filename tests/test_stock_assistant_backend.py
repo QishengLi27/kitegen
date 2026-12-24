@@ -153,7 +153,7 @@ def test_node_error_becomes_error_event():
     )
 
 
-# ── /paper/config: risk_mode handling ────────────────────────────────────────
+# -- /paper/config: risk_mode handling ----------------------------------------
 
 
 def _run_coro(coro):

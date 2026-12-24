@@ -1,4 +1,4 @@
-"""Tests for kitegen.patterns.reflection — generator/critic loop."""
+"""Tests for kitegen.patterns.reflection -- generator/critic loop."""
 
 import pytest
 

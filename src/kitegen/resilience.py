@@ -1,4 +1,4 @@
-"""kitegen.resilience — Circuit breaker, retry, cost tracking.
+"""kitegen.resilience -- Circuit breaker, retry, cost tracking.
 
 Usage:
     cb = CircuitBreaker("my-llm", failure_threshold=3, recovery_timeout=60)
@@ -20,7 +20,7 @@ from typing import Any
 from kitegen.core import KitegenError
 from kitegen.llm import Usage
 
-# ── Token Tracker ──────────────────────────────────────────────────────
+# -- Token Tracker ------------------------------------------------------
 
 
 @dataclass
@@ -86,7 +86,7 @@ class TokenTracker:
         self._records = [dict(r) for r in records]
 
 
-# ── Circuit Breaker ─────────────────────────────────────────────────────
+# -- Circuit Breaker -----------------------------------------------------
 
 
 class CircuitBreaker:
@@ -116,7 +116,7 @@ class CircuitBreaker:
         if self._failures < self._threshold:
             return False
         if time.time() - self._opened_at > self._timeout:
-            # Recovery window passed — try one call (half-open)
+            # Recovery window passed -- try one call (half-open)
             self._failures = 0
             return False
         return True

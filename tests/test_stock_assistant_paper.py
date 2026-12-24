@@ -1,4 +1,4 @@
-"""Tests for examples.stock_assistant.paper — virtual account, T+1, config."""
+"""Tests for examples.stock_assistant.paper -- virtual account, T+1, config."""
 
 from datetime import date
 
@@ -137,7 +137,7 @@ def test_account_save_load_roundtrip(tmp_path, monkeypatch):
     assert len(loaded.snapshots) == 1
 
 
-# ── Trading hours ────────────────────────────────────────────────────────────
+# -- Trading hours ------------------------------------------------------------
 
 
 def test_trading_time_sessions():
@@ -197,7 +197,7 @@ def test_is_symbol_tradable_per_market():
 
     from examples.stock_assistant.paper import is_symbol_tradable
 
-    # 22:00 Beijing — US open, A-share/HK closed
+    # 22:00 Beijing -- US open, A-share/HK closed
     ok, _ = is_symbol_tradable("AAPL", datetime(2026, 8, 17, 22, 0))
     assert ok is True
     ok, why = is_symbol_tradable("000725.SZ", datetime(2026, 8, 17, 22, 0))
@@ -205,13 +205,13 @@ def test_is_symbol_tradable_per_market():
     ok, why = is_symbol_tradable("0700.HK", datetime(2026, 8, 17, 22, 0))
     assert ok is False and "HK market closed" in why
 
-    # 10:00 — A-share + HK open, US closed
+    # 10:00 -- A-share + HK open, US closed
     ok, _ = is_symbol_tradable("600519.SS", datetime(2026, 8, 17, 10, 0))
     assert ok is True
     ok, why = is_symbol_tradable("AAPL", datetime(2026, 8, 17, 10, 0))
     assert ok is False and "US market closed" in why
 
-    # 15:30 — HK afternoon open, A-share closed
+    # 15:30 -- HK afternoon open, A-share closed
     ok, _ = is_symbol_tradable("0700.HK", datetime(2026, 8, 17, 15, 30))
     assert ok is True
     ok, _ = is_symbol_tradable("000725.SZ", datetime(2026, 8, 17, 15, 30))
@@ -237,7 +237,7 @@ def test_rebuild_trader_memory_from_trades(tmp_path, monkeypatch):
     rebuild_trader_memory(limit=4)
 
     msgs = paper_trader.memory.get()
-    assert len(msgs) == 4  # 2 trades × (user + assistant)
+    assert len(msgs) == 4  # 2 trades x (user + assistant)
     combined = " ".join(m.content for m in msgs)
     assert "BUY NVDA" in combined
     assert "300750.SZ" in combined

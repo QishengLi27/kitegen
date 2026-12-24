@@ -164,7 +164,7 @@ def _format_stock_data(data: dict[str, Any]) -> str:
 def fetch_stock(symbol: str) -> dict[str, Any] | None:
     """Fetch stock data from the best available source.
 
-    China-first ordering: A-shares (.SS/.SZ) and HK go to Tencent first —
+    China-first ordering: A-shares (.SS/.SZ) and HK go to Tencent first --
     yahooquery is slow/unreliable for them on this network and is the
     fallback. US symbols try yahooquery first, then Tencent.
     """

@@ -1,4 +1,4 @@
-"""kitegen.patterns.router — LLM-based input router.
+"""kitegen.patterns.router -- LLM-based input router.
 
 Usage:
     from kitegen.patterns import router
@@ -29,7 +29,7 @@ DEFAULT_ROUTER_PROMPT = (
     "following routes.\n\n"
     "Routes:\n"
     "{routes}\n\n"
-    "Reply with only the route name — no explanation, no punctuation."
+    "Reply with only the route name -- no explanation, no punctuation."
 )
 
 
@@ -51,7 +51,7 @@ def router(
 
     Args:
         llm: Adapter used for the single classification call.
-        routes: Route name → description of what belongs there.
+        routes: Route name -> description of what belongs there.
         default: Fallback route for unclassifiable input; None to raise.
         route_key: State key that receives the chosen route.
         prompt: Override for the classification prompt (must keep the
@@ -59,7 +59,7 @@ def router(
         input_key: State key to read the input text from.
 
     Returns:
-        A Runnable node — runnable standalone or as a graph node.
+        A Runnable node -- runnable standalone or as a graph node.
     """
     template = prompt or DEFAULT_ROUTER_PROMPT
     route_lines = "\n".join(f"- {name}: {desc}" for name, desc in routes.items())

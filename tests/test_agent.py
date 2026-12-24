@@ -1,8 +1,8 @@
-"""Tests for kitegen.agent — Agent class with tool-calling loop."""
+"""Tests for kitegen.agent -- Agent class with tool-calling loop."""
 
 import kitegen as kg
 
-# ── Helpers ────────────────────────────────────────────────────────────────
+# -- Helpers ----------------------------------------------------------------
 
 
 class FakeLLM(kg.LLMAdapter):
@@ -30,7 +30,7 @@ def make_response(content=None, tool_calls=None, model="test"):
     )
 
 
-# ── Tests ─────────────────────────────────────────────────────────────────
+# -- Tests -----------------------------------------------------------------
 
 
 async def test_agent_without_tools_returns_content():

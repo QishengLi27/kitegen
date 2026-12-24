@@ -1,4 +1,4 @@
-"""Tests for demo tool capability metadata — locks the Step 2 annotations.
+"""Tests for demo tool capability metadata -- locks the Step 2 annotations.
 
 The annotation table is the contract consumed by the capability catalog
 (Step 3): every demo tool must have a non-default domain, and write tools

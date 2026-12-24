@@ -1,9 +1,9 @@
-"""examples.stock_assistant.monitor — Market monitoring engine.
+"""examples.stock_assistant.monitor -- Market monitoring engine.
 
 Monitors three event types:
-1. Stop-loss / take-profit triggers — position price crosses user-set levels
-2. Daily price moves — position moves beyond threshold (default 5%)
-3. Daily market briefing — generated each trading day after 08:50
+1. Stop-loss / take-profit triggers -- position price crosses user-set levels
+2. Daily price moves -- position moves beyond threshold (default 5%)
+3. Daily market briefing -- generated each trading day after 08:50
 
 Alert dedup: a condition that stays true only alerts once; it re-arms
 when the condition clears.
@@ -55,7 +55,7 @@ class Alert:
     acknowledged: bool = False
 
 
-# ── Persistence ──────────────────────────────────────────────────────────────
+# -- Persistence --------------------------------------------------------------
 
 
 def _load_json(path: Path, default: Any) -> Any:
@@ -82,7 +82,7 @@ def _append_alert(alert: Alert) -> None:
     _save_json(ALERTS_FILE, alerts[:100])  # keep the latest 100
 
 
-# ── Alert dedup state ────────────────────────────────────────────────────────
+# -- Alert dedup state --------------------------------------------------------
 
 
 def _get_state() -> dict:
@@ -94,11 +94,11 @@ def _set_state(state: dict) -> None:
 
 
 def _armed(state: dict, key: str) -> bool:
-    """False means the condition is still true since last alert — don't repeat."""
+    """False means the condition is still true since last alert -- don't repeat."""
     return not state.get(key, False)
 
 
-# ── Notify ───────────────────────────────────────────────────────────────────
+# -- Notify -------------------------------------------------------------------
 
 
 def _notify(message: str) -> None:
@@ -112,7 +112,7 @@ def _notify(message: str) -> None:
             logger.warning("[monitor] webhook failed: %s", e)
 
 
-# ── Check logic ──────────────────────────────────────────────────────────────
+# -- Check logic --------------------------------------------------------------
 
 
 def _fetch_all(symbols: list[str], timeout: float = 15.0) -> dict[str, dict | None]:
@@ -258,7 +258,7 @@ def check_alerts(portfolio_id: str = "default") -> list[Alert]:
     return new_alerts
 
 
-# ── Daily briefing ───────────────────────────────────────────────────────────
+# -- Daily briefing -----------------------------------------------------------
 
 _briefing_lock = asyncio.Lock()
 
@@ -307,14 +307,14 @@ async def generate_briefing(force: bool = False) -> Alert | None:
         return alert
 
 
-# ── Monitor main loop ────────────────────────────────────────────────────────
+# -- Monitor main loop --------------------------------------------------------
 
 
 async def _monitor_tick() -> None:
     """One check pass: alerts + time-of-day briefing."""
     now = datetime.now()
     try:
-        # check_alerts is sync (requests lib) — run in a thread to keep the
+        # check_alerts is sync (requests lib) -- run in a thread to keep the
         # event loop free
         triggered = await asyncio.to_thread(check_alerts)
         if triggered:
@@ -332,7 +332,7 @@ async def _monitor_tick() -> None:
 async def start_monitor() -> None:
     """Start the monitoring worker (called by backend on startup)."""
     logger.info(
-        "[monitor] starting — interval=%ss, move_threshold=%s%%, briefing=%s",
+        "[monitor] starting -- interval=%ss, move_threshold=%s%%, briefing=%s",
         CHECK_INTERVAL,
         MOVE_THRESHOLD,
         BRIEFING_TIME,

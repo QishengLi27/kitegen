@@ -1,4 +1,4 @@
-"""Tests for examples.stock_assistant.cache — research report caching."""
+"""Tests for examples.stock_assistant.cache -- research report caching."""
 
 from examples.stock_assistant import cache
 
@@ -17,7 +17,7 @@ async def test_cache_roundtrip_and_stale(monkeypatch, tmp_path):
     assert cached["report"] == "Apple research report"
     assert cached["symbol"] == "AAPL"
 
-    # TTL 0 → everything stale
+    # TTL 0 -> everything stale
     monkeypatch.setattr(cache, "TTL_HOURS", 0.0)
     assert cache.get_cached_research("AAPL") is None
 
@@ -42,7 +42,7 @@ async def test_cache_symbol_key_sanitized(monkeypatch, tmp_path):
 
 
 async def test_cache_concurrent_writers_never_corrupt(monkeypatch, tmp_path):
-    """Concurrent writers of the same symbol — the file must always parse."""
+    """Concurrent writers of the same symbol -- the file must always parse."""
     import threading
 
     monkeypatch.setattr(cache, "CACHE_DIR", tmp_path)

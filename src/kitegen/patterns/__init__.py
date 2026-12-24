@@ -1,8 +1,8 @@
-"""kitegen.patterns — Prebuilt, composable agentic patterns.
+"""kitegen.patterns -- Prebuilt, composable agentic patterns.
 
 Each factory returns a kernel Runnable (an Agent or a compiled Graph) that
 runs standalone via ``.run()`` / ``.stream()`` or nests inside any graph as
-a node. Patterns contain no new runtime machinery — they are prebuilt
+a node. Patterns contain no new runtime machinery -- they are prebuilt
 compositions of the kitegen kernel.
 
 Usage:

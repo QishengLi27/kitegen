@@ -1,4 +1,4 @@
-"""Tests for kitegen.patterns.plan_execute — plan/execute/replan loop."""
+"""Tests for kitegen.patterns.plan_execute -- plan/execute/replan loop."""
 
 import pytest
 

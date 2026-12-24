@@ -6,7 +6,7 @@ Covers the config layer (examples.stock_assistant.paper), the numeric tool profi
 
 import pytest
 
-# ── examples.stock_assistant.paper: PaperConfig + update helper ──────────────────────────────────
+# -- examples.stock_assistant.paper: PaperConfig + update helper ----------------------------------
 
 
 def test_paper_config_accepts_valid_risk_modes():
@@ -83,7 +83,7 @@ def test_update_config_same_mode_keeps_custom_params():
     current = PaperConfig(risk_mode="aggressive", max_position_pct=0.5, stop_loss_pct=0.25)
     updated = update_config_from_dict(current, {"risk_mode": "aggressive"})
 
-    # No mode change → keep the user's custom values, don't reset to profile
+    # No mode change -> keep the user's custom values, don't reset to profile
     assert updated.max_position_pct == 0.5
     assert updated.stop_loss_pct == 0.25
 
@@ -126,7 +126,7 @@ def test_load_config_risk_mode_file_wins_over_env(tmp_path, monkeypatch):
     assert load_config().risk_mode == "conservative"
 
 
-# ── examples.stock_assistant.tools: risk profiles + context ─────────────────────────────────────
+# -- examples.stock_assistant.tools: risk profiles + context -------------------------------------
 
 
 def test_risk_profiles_ordering():
@@ -182,7 +182,7 @@ def test_risk_profile_helpers():
     assert risk_profile("yolo")["risk_pct"] == 1.0
 
 
-# ── examples.stock_assistant.agents: mode-specific prompts ───────────────────────────────────────
+# -- examples.stock_assistant.agents: mode-specific prompts ---------------------------------------
 
 
 def test_risk_mode_instructions_exist_for_all_modes():

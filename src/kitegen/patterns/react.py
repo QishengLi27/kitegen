@@ -1,4 +1,4 @@
-"""kitegen.patterns.react — ReAct agent factory.
+"""kitegen.patterns.react -- ReAct agent factory.
 
 Usage:
     from kitegen.patterns import react
@@ -41,7 +41,7 @@ def react(
     continue.
 
     Returns:
-        A ``kitegen.Agent`` — runnable standalone or as a graph node.
+        A ``kitegen.Agent`` -- runnable standalone or as a graph node.
     """
     return Agent(
         role=role,

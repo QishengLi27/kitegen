@@ -1,4 +1,4 @@
-"""kitegen — A lightweight agent framework.
+"""kitegen -- A lightweight agent framework.
 
 Composable agents, tasks, crews, and graphs. Bring your own LLM and tools.
 

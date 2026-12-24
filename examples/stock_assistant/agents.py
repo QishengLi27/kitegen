@@ -24,7 +24,7 @@ from examples.stock_assistant.tools import (
     resolve_symbol,
 )
 
-# ── Risk-mode prompt tailoring ───────────────────────────────────────────────
+# -- Risk-mode prompt tailoring -----------------------------------------------
 
 RISK_MODE_INSTRUCTIONS = {
     "conservative": (
@@ -218,16 +218,16 @@ def set_take_profit(symbol: str, price: float) -> str:
     return f"Take profit for {symbol} set at {price}."
 
 
-# ── Agents ───────────────────────────────────────────────────────────────────
+# -- Agents -------------------------------------------------------------------
 
 
 def _get_llm() -> kg.OpenAIAdapter:
     """Create the LLM adapter from env vars.
 
     Resolution order (all optional):
-        LLM_API_KEY / OPENAI_API_KEY     — API key
-        LLM_API_BASE / OPENAI_BASE_URL   — API base URL
-        LLM_MODEL / OPENAI_MODEL         — model name (default: gpt-4o)
+        LLM_API_KEY / OPENAI_API_KEY     -- API key
+        LLM_API_BASE / OPENAI_BASE_URL   -- API base URL
+        LLM_MODEL / OPENAI_MODEL         -- model name (default: gpt-4o)
 
     Example .env for DeepSeek:
         LLM_API_KEY=sk-...
@@ -240,7 +240,7 @@ def _get_llm() -> kg.OpenAIAdapter:
     return kg.OpenAIAdapter(tracker=llm_tracker)
 
 
-# Shared across all agents — every LLM call records usage here.
+# Shared across all agents -- every LLM call records usage here.
 # Persisted to data/usage.json so usage survives server restarts.
 llm_tracker = kg.TokenTracker()
 
@@ -371,7 +371,7 @@ def make_agents(risk_mode: str = "normal") -> tuple[kg.Agent, kg.Agent, kg.Agent
 portfolio_analyst, market_researcher, trading_strategist = make_agents("normal")
 
 
-# ── Multi-agent pipeline ────────────────────────────────────────────────────
+# -- Multi-agent pipeline ----------------------------------------------------
 #
 # research -> strategy -> advice, wired as a kitegen Graph. Each stage is an
 # adapter node that runs its agent and passes the output to the next stage.
@@ -397,7 +397,7 @@ def _stage_prompt(state: dict, extra: str) -> str:
 async def _research_node(state: dict, researcher: kg.Agent) -> dict:
     """Stage 1: market_researcher studies the company.
 
-    Research reports are cached per symbol (TTL hours — see demo.cache).
+    Research reports are cached per symbol (TTL hours -- see demo.cache).
     The cache holds the research TEXT only; later stages still fetch fresh
     prices/indicators, so cached research never means stale advice.
     """
@@ -469,20 +469,20 @@ async def _advice_node(state: dict, analyst: kg.Agent) -> dict:
 
 
 def build_pipeline(risk_mode: str = "normal") -> tuple[kg.Graph, kg.MemorySaver]:
-    """Compile the research → strategy → advice graph for a risk mode.
+    """Compile the research -> strategy -> advice graph for a risk mode.
 
     Returns the compiled pipeline and the checkpointer so callers can load
     final state by thread_id.
 
     The agents' goals/personalities embed the mode, but the tool thresholds
-    (compute_signal, position sizing) read the risk-mode context var — the
+    (compute_signal, position sizing) read the risk-mode context var -- the
     caller must call demo.tools.set_risk_mode() in its own task so tools
     use the matching profile (demo.backend does this per request, the paper
     engine per tick).
     """
     analyst, researcher, strategist = make_agents(risk_mode)
 
-    # Async closures — plain lambdas would return coroutines, which the
+    # Async closures -- plain lambdas would return coroutines, which the
     # graph (sync-wrapper path) cannot handle.
     async def _research_fn(state: dict) -> dict:
         return await _research_node(state, researcher)

@@ -123,7 +123,7 @@ def _resolve_via_tencent(query: str) -> str | None:
         if market == "hk":
             return code.zfill(5) + ".HK"
         if market == "us":
-            # smartbox returns us codes like aapl.oq — strip the exchange suffix
+            # smartbox returns us codes like aapl.oq -- strip the exchange suffix
             return code.split(".")[0].upper()
         return None
     except Exception:
@@ -142,11 +142,11 @@ def resolve_symbol(query: str) -> str | None:
     if upper in KNOWN_SYMBOLS:
         return upper
 
-    # China 6-digit codes — expand to a full symbol via smartbox
+    # China 6-digit codes -- expand to a full symbol via smartbox
     if re.match(r"^\d{6}$", q):
         return _resolve_via_tencent(q)
 
-    # Static name map — longest matching key wins
+    # Static name map -- longest matching key wins
     lower = q.lower()
     best, best_len = None, 0
     for key, sym in NAME_MAP.items():
@@ -155,5 +155,5 @@ def resolve_symbol(query: str) -> str | None:
     if best:
         return best
 
-    # Dynamic fallback — handles BOE and any other company name via smartbox
+    # Dynamic fallback -- handles BOE and any other company name via smartbox
     return _resolve_via_tencent(q)

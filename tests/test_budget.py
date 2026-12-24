@@ -147,7 +147,7 @@ async def test_budget_propagates_into_nested_graph():
     budget = kg.Budget(tokens=150)
     result = await g.compile().invoke({"input": "go"}, budget=budget)
 
-    # Inner call lands at 100 (fits); the outer call crosses 150 → 200.
+    # Inner call lands at 100 (fits); the outer call crosses 150 -> 200.
     assert budget.used == 200
     assert result["budget_exceeded"] is True
 

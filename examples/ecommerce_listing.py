@@ -1,4 +1,4 @@
-"""E-commerce listing agent — raw product → reviewed listing.
+"""E-commerce listing agent -- raw product -> reviewed listing.
 
 Demonstrates: multi-step pipeline, human-in-the-loop, conditional routing,
 token tracking, checkpointing, and LLM retry with circuit breaker.
@@ -15,7 +15,7 @@ import textwrap
 import kitegen as kg
 from kitegen.llm import TokenTracker, chat
 
-# ── Pricing table for different platforms ──────────────────────────────
+# -- Pricing table for different platforms ------------------------------
 
 PLATFORM_FEES = {
     "shopify": 0.029,  # 2.9% + $0.30
@@ -23,7 +23,7 @@ PLATFORM_FEES = {
     "etsy": 0.065,  # 6.5% transaction fee
 }
 
-# ── Node 1: Enrich — LLM generates SEO content ────────────────────────
+# -- Node 1: Enrich -- LLM generates SEO content ------------------------
 
 
 async def enrich(state: dict) -> dict:
@@ -65,7 +65,7 @@ async def enrich(state: dict) -> dict:
     return state
 
 
-# ── Node 2: Calculate pricing ─────────────────────────────────────────
+# -- Node 2: Calculate pricing -----------------------------------------
 
 
 async def calculate_pricing(state: dict) -> dict:
@@ -82,7 +82,7 @@ async def calculate_pricing(state: dict) -> dict:
     return state
 
 
-# ── Node 3: Validate ──────────────────────────────────────────────────
+# -- Node 3: Validate --------------------------------------------------
 
 
 async def validate(state: dict) -> dict:
@@ -96,7 +96,7 @@ async def validate(state: dict) -> dict:
     if not state.get("bullet_points"):
         issues.append("Missing bullet points")
     if "dangerous" in (state.get("raw_product", {}).get("description", "")).lower():
-        issues.append("⚠️ Prohibited item detected")
+        issues.append("[!] Prohibited item detected")
 
     state["validation_issues"] = issues
 
@@ -109,7 +109,7 @@ async def validate(state: dict) -> dict:
     return state
 
 
-# ── Node 4: Router — decide next step ─────────────────────────────────
+# -- Node 4: Router -- decide next step ---------------------------------
 
 
 async def review_router(state: dict) -> str:
@@ -119,7 +119,7 @@ async def review_router(state: dict) -> str:
     return "review"
 
 
-# ── Node 5: Human review (pause) ──────────────────────────────────────
+# -- Node 5: Human review (pause) --------------------------------------
 
 
 async def human_review(state: dict) -> dict:
@@ -130,9 +130,9 @@ async def human_review(state: dict) -> dict:
         state["steward_note"] = resume_data.get("note", "")
         return state
 
-    # First time — present the listing to the steward
+    # First time -- present the listing to the steward
     print("\n" + "=" * 60)
-    print("  📦 LISTING FOR REVIEW")
+    print("  [pkg] LISTING FOR REVIEW")
     print("=" * 60)
     print(f"  Title:    {state['title']}")
     print(f"  Category: {state['category']}")
@@ -141,7 +141,7 @@ async def human_review(state: dict) -> dict:
     print(f"  Tags:     {state['tags']}")
     print("=" * 60)
 
-    # Pause — wait for steward
+    # Pause -- wait for steward
     await kg.interrupt(
         {
             "action": "review_listing",
@@ -155,21 +155,21 @@ async def human_review(state: dict) -> dict:
     )
 
 
-# ── Node 6: Publish ───────────────────────────────────────────────────
+# -- Node 6: Publish ---------------------------------------------------
 
 
 async def publish(state: dict) -> dict:
     """Simulate publishing to platforms."""
-    print("\n  🚀 Publishing to platforms...")
+    print("\n  [go] Publishing to platforms...")
     for platform in state.get("approved_platforms", ["shopify"]):
         price = state["platform_pricing"][platform]["listing_price"]
-        print(f"    ✅ {platform}: ${price}")
+        print(f"    [ok] {platform}: ${price}")
     state["published"] = True
     state["published_at"] = "2025-07-24T12:00:00Z"
     return state
 
 
-# ── Main — build and run the graph ────────────────────────────────────
+# -- Main -- build and run the graph ------------------------------------
 
 
 def _build_graph() -> kg.Graph:
@@ -195,24 +195,24 @@ def _build_graph() -> kg.Graph:
 
 async def _steward_review(agent, state, tracker, thread_id: str):
     """Pause for approval, simulate the steward, resume with the decision."""
-    print("\n  ⏸  Awaiting steward approval...")
+    print("\n  [pause]  Awaiting steward approval...")
     print(f"  Token usage so far: {tracker.total_tokens():,} tokens")
     print(f"  Cost: ${tracker.total_cost():.4f}")
 
-    print("\n  👩‍💼 Steward reviewing...")
+    print("\n  [steward] Steward reviewing...")
     await asyncio.sleep(1)  # pretend steward is reading
     decision = {
         "approved": True,
         "approved_platforms": ["shopify", "etsy"],
         "note": "Looks great! Add a gift-wrap option.",
     }
-    print("  ✅ Decision: approved for Shopify + Etsy")
+    print("  [ok] Decision: approved for Shopify + Etsy")
     return await agent.resume(decision, thread_id=thread_id)
 
 
 def _print_report(state, tracker) -> None:
     print(f"\n{'=' * 60}")
-    print("  📊 FINAL REPORT")
+    print("  [report] FINAL REPORT")
     print(f"{'=' * 60}")
     print(f"  Published: {state.get('published')}")
     print(f"  Title: {state.get('title', 'N/A')[:60]}...")

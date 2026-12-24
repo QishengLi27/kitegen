@@ -1,4 +1,4 @@
-"""kitegen.core — Shared abstractions for executables, context, events, and retries.
+"""kitegen.core -- Shared abstractions for executables, context, events, and retries.
 
 This module defines the unifying protocol that every kitegen component implements:
 Agent, Task, Crew, Graph, and plain functions are all Executable.
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("kitegen")
 
-# ── Retry policy ───────────────────────────────────────────────────────────
+# -- Retry policy -----------------------------------------------------------
 
 
 @dataclass
@@ -38,7 +38,7 @@ class RetryPolicy:
         return min(delay, self.max_delay)
 
 
-# ── Token budget ───────────────────────────────────────────────────────────
+# -- Token budget -----------------------------------------------------------
 
 
 @dataclass
@@ -76,7 +76,7 @@ def as_budget(budget: Budget | int) -> Budget:
     return Budget(tokens=budget) if isinstance(budget, int) else budget
 
 
-# ── Context ────────────────────────────────────────────────────────────────
+# -- Context ----------------------------------------------------------------
 
 
 @dataclass
@@ -132,7 +132,7 @@ class Context:
         )
 
 
-# ── Executable Protocol ────────────────────────────────────────────────────
+# -- Executable Protocol ----------------------------------------------------
 
 
 @runtime_checkable
@@ -144,7 +144,7 @@ class Executable(Protocol):
         ...
 
 
-# ── Runnable mixin ───────────────────────────────────────────────────────────
+# -- Runnable mixin -----------------------------------------------------------
 
 
 class Runnable(ABC):
@@ -214,7 +214,7 @@ class Runnable(ABC):
                 task.cancel()
 
 
-# ── Function wrapper ─────────────────────────────────────────────────────────
+# -- Function wrapper ---------------------------------------------------------
 
 
 class FunctionExecutable(Runnable):
@@ -264,7 +264,7 @@ class _ExecutableWrapper(Runnable):
         return await self._executable.execute(state, context)
 
 
-# ── Events ───────────────────────────────────────────────────────────────────
+# -- Events -------------------------------------------------------------------
 
 
 @dataclass
@@ -367,7 +367,7 @@ class Custom:
     path: str = ""
 
 
-# ── Exceptions ─────────────────────────────────────────────────────────────
+# -- Exceptions -------------------------------------------------------------
 
 
 class KitegenError(Exception):
@@ -425,7 +425,7 @@ async def interrupt(payload: Any = None) -> Any:
     raise InterruptError(payload)
 
 
-# ── Utility ──────────────────────────────────────────────────────────────────
+# -- Utility ------------------------------------------------------------------
 
 
 async def execute_with_retry(

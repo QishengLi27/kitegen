@@ -1,4 +1,4 @@
-"""kitegen.llm — Minimal LLM abstraction with adapters.
+"""kitegen.llm -- Minimal LLM abstraction with adapters.
 
 The framework is intentionally unopinionated about LLM providers. This module
 provides a thin protocol (`LLM`) and a few common adapters. Users can bring
@@ -14,7 +14,7 @@ from typing import Any, Protocol
 
 from kitegen.core import ConfigError
 
-# ── Pricing (per 1K tokens, USD) ──────────────────────────────────────────
+# -- Pricing (per 1K tokens, USD) ------------------------------------------
 
 PRICING: dict[str, dict[str, float]] = {
     "deepseek-chat": {"input": 0.00027, "output": 0.00110},
@@ -85,7 +85,7 @@ class LLMStreamChunk:
     """A single streamed chunk from an LLM chat completion.
 
     ``tool_call_delta`` carries the accumulated-so-far state of a tool call
-    being streamed — consumers keep the latest non-None value. Streaming
+    being streamed -- consumers keep the latest non-None value. Streaming
     supports at most one tool call per response. ``usage`` is present on
     the final chunk only.
     """
@@ -243,8 +243,8 @@ async def _stream_openai_style(stream: Any) -> AsyncIterator[LLMStreamChunk]:
 class OpenAIAdapter(LLMAdapter):
     """Adapter for OpenAI-compatible APIs.
 
-    Model resolution order: explicit `model` argument → ``LLM_MODEL`` env
-    var → ``OPENAI_MODEL`` env var → "gpt-4o". This lets deployment
+    Model resolution order: explicit `model` argument -> ``LLM_MODEL`` env
+    var -> ``OPENAI_MODEL`` env var -> "gpt-4o". This lets deployment
     environments switch models without code changes.
     """
 
@@ -267,7 +267,7 @@ class OpenAIAdapter(LLMAdapter):
         self._client = client
         self._api_key = api_key
         self._base_url = base_url
-        # Optional TokenTracker (duck-typed to avoid a circular import —
+        # Optional TokenTracker (duck-typed to avoid a circular import --
         # resilience imports Usage from this module). Every chat() call
         # records its usage into it.
         self.tracker = tracker

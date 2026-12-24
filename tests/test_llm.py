@@ -1,4 +1,4 @@
-"""Tests for kitegen.llm — adapters, usage, tracker recording."""
+"""Tests for kitegen.llm -- adapters, usage, tracker recording."""
 
 import kitegen as kg
 
@@ -65,7 +65,7 @@ async def test_openai_adapter_records_usage_to_tracker():
 
 
 async def test_openai_adapter_without_tracker_does_not_crash():
-    """No tracker — chat() just returns the response."""
+    """No tracker -- chat() just returns the response."""
     adapter = kg.OpenAIAdapter(model="gpt-4o", client=_fake_client((10, 5)))
     resp = await adapter.chat([kg.Message(role="user", content="hi")])
     assert resp.content == "hello"

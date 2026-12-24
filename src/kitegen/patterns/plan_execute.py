@@ -1,4 +1,4 @@
-"""kitegen.patterns.plan_execute — plan, execute steps, replan if needed.
+"""kitegen.patterns.plan_execute -- plan, execute steps, replan if needed.
 
 Usage:
     from kitegen.patterns import plan_execute
@@ -51,10 +51,10 @@ def plan_execute(
     input_key: str = "input",
     output_key: str = "output",
 ):
-    """Build a plan → execute → replan loop as a compiled Graph.
+    """Build a plan -> execute -> replan loop as a compiled Graph.
 
     The planner turns the request into steps; the executor runs each step
-    with a ReAct agent (tools enabled); the replanner decides — finish with
+    with a ReAct agent (tools enabled); the replanner decides -- finish with
     a final answer, or replan with fresh steps (capped at ``max_replans``).
 
     Args:
@@ -69,7 +69,7 @@ def plan_execute(
         output_key: State key that receives the final answer.
 
     Returns:
-        A compiled Graph — runnable standalone or as a nested node.
+        A compiled Graph -- runnable standalone or as a nested node.
     """
     agents = _build_agents(
         llm,

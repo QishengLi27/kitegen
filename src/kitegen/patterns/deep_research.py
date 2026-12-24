@@ -1,4 +1,4 @@
-"""kitegen.patterns.deep_research — iterative deep research with citations.
+"""kitegen.patterns.deep_research -- iterative deep research with citations.
 
 Usage:
     from kitegen.patterns import deep_research
@@ -153,14 +153,14 @@ def deep_research(
 ):
     """Build an iterative deep-research flow as a compiled Graph.
 
-    State contract: ``input`` → ``queries[]``, ``findings[]`` (each
+    State contract: ``input`` -> ``queries[]``, ``findings[]`` (each
     ``{query, summary, sources[{id, title, url}]}``), ``synthesis``,
     ``gaps[]``, ``depth``, ``report``.
 
     Args:
         llm: Adapter shared by all internal agents.
         search_tool: User-supplied tool accepting a ``query`` argument.
-        max_depth: Cap on research rounds (plan → search → analyze).
+        max_depth: Cap on research rounds (plan -> search -> analyze).
         breadth: Cap on parallel search branches per round.
         cite_sources: Track sources and cite them as [S1] in the report.
         planner_prompt: Override for the planner's system prompt.
@@ -174,7 +174,7 @@ def deep_research(
         input_key: State key to read the research question from.
 
     Returns:
-        A compiled Graph — runnable standalone or as a nested node.
+        A compiled Graph -- runnable standalone or as a nested node.
     """
     agents = _build_agents(
         llm=llm,
@@ -400,5 +400,5 @@ def _format_sources(findings: list[dict[str, Any]]) -> str:
     lines = []
     for f in findings:
         for s in f.get("sources", []):
-            lines.append(f"[{s['id']}] {s['title']} — {s['url']}")
+            lines.append(f"[{s['id']}] {s['title']} -- {s['url']}")
     return "\n".join(lines) or "none"

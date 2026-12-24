@@ -47,7 +47,7 @@ def _make_agent(llm: kg.LLMAdapter) -> kg.Agent:
 
 
 async def test_nested_agent_tool_events_reach_graph_stream():
-    """An Agent used as a graph node emits tool events into invoke_stream —
+    """An Agent used as a graph node emits tool events into invoke_stream --
     no salvage hack (F1 regression guard)."""
     llm = FakeLLM([_tool_call_response("add", {"a": 1, "b": 2}), _text_response("3")])
     agent = _make_agent(llm)
@@ -69,7 +69,7 @@ async def test_nested_agent_tool_events_reach_graph_stream():
 
 
 async def test_two_level_nesting_has_hierarchical_paths():
-    """graph → subgraph → agent: paths nest (e.g. outer/inner/leaf)."""
+    """graph -> subgraph -> agent: paths nest (e.g. outer/inner/leaf)."""
     llm = FakeLLM([_tool_call_response("add", {"a": 2, "b": 3}), _text_response("5")])
 
     inner = kg.Graph()

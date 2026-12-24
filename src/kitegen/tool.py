@@ -1,4 +1,4 @@
-"""kitegen.tool — Tool decorator and JSON schema inference.
+"""kitegen.tool -- Tool decorator and JSON schema inference.
 
 A tool is a plain Python function decorated with `@kg.tool`. The framework infers
 the JSON schema from the function signature and docstring, so tools can be passed
@@ -25,7 +25,7 @@ class Tool:
     parameters: dict[str, Any]
     fn: Callable[..., Any]
     returns_directly: bool = False
-    # Capability metadata — framework-internal organization hints, NOT sent
+    # Capability metadata -- framework-internal organization hints, NOT sent
     # to the LLM (kept out of to_openai_schema/to_anthropic_schema so the
     # model-visible surface stays stable). Consumed by capability catalogs
     # and plan-time tool filtering.
@@ -79,7 +79,7 @@ class Tool:
         }
 
 
-# ── Schema inference ─────────────────────────────────────────────────────────
+# -- Schema inference ---------------------------------------------------------
 
 
 _SIMPLE_SCHEMAS: dict[type, dict[str, Any]] = {
@@ -191,7 +191,7 @@ def _build_description(fn: Callable[..., Any]) -> str:
     return doc.strip().split("\n\n")[0].strip()
 
 
-# ── Decorator ────────────────────────────────────────────────────────────────
+# -- Decorator ----------------------------------------------------------------
 
 
 def tool(
@@ -221,7 +221,7 @@ def tool(
             ...
 
     ``domain`` / ``cost`` / ``side_effect`` are capability metadata for the
-    framework (catalogs, plan-time filtering) — they are never sent to the LLM.
+    framework (catalogs, plan-time filtering) -- they are never sent to the LLM.
     """
 
     def _decorator(func: Callable[..., Any]) -> Tool:

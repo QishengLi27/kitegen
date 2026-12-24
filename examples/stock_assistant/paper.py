@@ -21,13 +21,13 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+from examples.stock_assistant.risk import RISK_MODES
+
 DATA_DIR = Path(__file__).parent / "data" / "paper"
 
 
 # ── Config ───────────────────────────────────────────────────────────────────
 
-
-RISK_MODES = {"conservative", "normal", "aggressive"}
 
 # Default paper-trading rule parameters per risk mode. These are used when a
 # config update changes the risk_mode but does not explicitly provide the

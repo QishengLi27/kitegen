@@ -29,7 +29,7 @@ class Checkpointer:
 class MemorySaver(Checkpointer):
     """Store state in an in-memory dict. Lost on process restart."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Create an empty in-memory store."""
         self._store: dict[str, dict] = {}
 

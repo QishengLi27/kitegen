@@ -13,6 +13,7 @@ import contextvars
 import logging
 import time
 import uuid
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 from kitegen.core import (
@@ -377,7 +378,7 @@ class Agent(Runnable):
         thread_id: str | None = None,
         max_retries: int = 2,
         budget: Budget | int | None = None,
-    ):
+    ) -> AsyncIterator[Any]:
         """Execute the graph and yield events as they happen.
 
         Like ``invoke()``, but yields typed event objects instead of
@@ -414,7 +415,7 @@ class Agent(Runnable):
                 # context may already be torn down
                 cleanup_ctx.run(_stream_queue.reset, token_q)
 
-    async def _pump(self, q: asyncio.Queue, task: asyncio.Task):
+    async def _pump(self, q: asyncio.Queue, task: asyncio.Task) -> AsyncIterator[Any]:
         """Yield events from ``q`` until the run task completes.
 
         The ``Complete`` marker is skipped when the run paused on an
@@ -483,7 +484,7 @@ class Agent(Runnable):
 
         return await self.invoke(state, thread_id=thread_id)
 
-    async def resume_stream(self, data: Any, thread_id: str):
+    async def resume_stream(self, data: Any, thread_id: str) -> AsyncIterator[Any]:
         """Resume a paused graph, yielding streaming events.
 
         Streaming variant of ``resume()``. Reloads the checkpoint,

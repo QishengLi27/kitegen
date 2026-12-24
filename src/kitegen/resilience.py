@@ -124,9 +124,9 @@ class CircuitBreaker:
     async def call(
         self,
         fn: Callable[..., Awaitable[Any]],
-        *args,
+        *args: Any,
         fallback: Callable[..., Any] | None = None,
-        **kwargs,
+        **kwargs: Any,
     ) -> Any:
         """Execute fn. If circuit is open, return fallback() or raise."""
         if self.is_open:

@@ -70,7 +70,7 @@ async def stream_event(data: Any) -> None:
 class Graph:
     """Declarative builder. Define nodes and edges, then compile()."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Create an empty graph; add nodes/edges, then ``compile()``."""
         self._nodes: dict[str, NodeFn] = {}
         self._edges: dict[str, str] = {}

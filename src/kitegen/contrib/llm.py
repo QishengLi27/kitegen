@@ -6,6 +6,7 @@ framework. New code should use the LLM adapter interface in `kitegen.llm`.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,7 +23,7 @@ class ChatResponse:
     model: str
 
 
-async def _get_client():
+async def _get_client() -> Any:
     import os
 
     from openai import AsyncOpenAI
@@ -78,7 +79,7 @@ async def chat_stream(
     temperature: float = 0.0,
     max_tokens: int = 2000,
     tracker: TokenTracker | None = None,
-):
+) -> AsyncIterator[Any]:
     """Stream chat response tokens as they arrive."""
     client = await _get_client()
 

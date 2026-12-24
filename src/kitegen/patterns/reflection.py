@@ -16,8 +16,8 @@ import re
 from typing import Any
 
 from kitegen.agent import Agent
-from kitegen.core import ConfigError, Context
-from kitegen.graph import Graph
+from kitegen.core import ConfigError, Context, Runnable
+from kitegen.graph import Graph, NodeFn, RouterFn
 from kitegen.llm import LLMAdapter
 
 DEFAULT_GENERATOR_PROMPT = (
@@ -43,7 +43,7 @@ def reflection(
     max_iterations: int = 3,
     input_key: str = "input",
     output_key: str = "output",
-):
+) -> Runnable:
     """Build a generator <-> critic reflection loop as a compiled Graph.
 
     The generator drafts; the critic scores (1-10) with a critique; the
@@ -106,7 +106,7 @@ def _build_agents(
     return generator, critic
 
 
-def _make_generate(generator: Agent, *, input_key: str):
+def _make_generate(generator: Agent, *, input_key: str) -> NodeFn:
     """Node: draft from the request, revising against any prior critique."""
 
     async def _generate(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -121,7 +121,7 @@ def _make_generate(generator: Agent, *, input_key: str):
     return _generate
 
 
-def _make_criticize(critic: Agent, *, input_key: str):
+def _make_criticize(critic: Agent, *, input_key: str) -> NodeFn:
     """Node: score the current draft and count the iteration."""
 
     async def _criticize(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -138,7 +138,7 @@ def _make_criticize(critic: Agent, *, input_key: str):
     return _criticize
 
 
-def _make_should_retry(*, threshold: int, max_iterations: int):
+def _make_should_retry(*, threshold: int, max_iterations: int) -> RouterFn:
     """Router: loop while the score is below the bar and under the cap."""
 
     def _should_retry(state: dict[str, Any]) -> str:
@@ -149,7 +149,7 @@ def _make_should_retry(*, threshold: int, max_iterations: int):
     return _should_retry
 
 
-def _make_finalize(*, output_key: str):
+def _make_finalize(*, output_key: str) -> NodeFn:
     """Node: emit the last draft as the final output."""
 
     async def _finalize(state: dict[str, Any]) -> dict[str, Any]:
@@ -166,7 +166,7 @@ def _wire_graph(
     max_iterations: int,
     input_key: str,
     output_key: str,
-):
+) -> Runnable:
     """Assemble generate -> criticize (loop) -> finalize and compile."""
     g = Graph()
     g.add_node("generator", _make_generate(generator, input_key=input_key))

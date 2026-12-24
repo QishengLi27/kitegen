@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from kitegen.agent import Agent
-from kitegen.core import ConfigError, Context
-from kitegen.graph import Graph
+from kitegen.core import ConfigError, Context, Runnable
+from kitegen.graph import Graph, NodeFn
 from kitegen.llm import LLMAdapter
 from kitegen.tool import Tool
 
@@ -50,7 +50,7 @@ def plan_execute(
     executor: Any | None = None,
     input_key: str = "input",
     output_key: str = "output",
-):
+) -> Runnable:
     """Build a plan -> execute -> replan loop as a compiled Graph.
 
     The planner turns the request into steps; the executor runs each step
@@ -132,7 +132,7 @@ def _build_agents(
     )
 
 
-def _make_planner(agents: _PlanAgents):
+def _make_planner(agents: _PlanAgents) -> NodeFn:
     """Node: parse the initial step list and reset execution bookkeeping."""
 
     async def _plan(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -145,7 +145,7 @@ def _make_planner(agents: _PlanAgents):
     return _plan
 
 
-def _make_execute(agents: _PlanAgents):
+def _make_execute(agents: _PlanAgents) -> NodeFn:
     """Node: run every planned step through the executor agent."""
 
     async def _execute(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -159,7 +159,7 @@ def _make_execute(agents: _PlanAgents):
     return _execute
 
 
-def _make_replan(agents: _PlanAgents, *, max_replans: int, input_key: str):
+def _make_replan(agents: _PlanAgents, *, max_replans: int, input_key: str) -> NodeFn:
     """Node: judge step results; finish or replan (capped at ``max_replans``)."""
 
     async def _replan(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -187,7 +187,7 @@ def _route(state: dict[str, Any]) -> str:
     return "replan" if state.get("_decision", {}).get("replan") else "done"
 
 
-def _make_finalize(*, output_key: str):
+def _make_finalize(*, output_key: str) -> NodeFn:
     """Node: emit the replanner's answer (or a step-result synthesis)."""
 
     async def _finalize(state: dict[str, Any]) -> dict[str, Any]:
@@ -204,7 +204,7 @@ def _wire_graph(
     max_replans: int,
     input_key: str,
     output_key: str,
-):
+) -> Runnable:
     """Assemble plan -> execute -> replan (loop) -> finalize and compile."""
     g = Graph()
     g.add_node("planner", _make_planner(agents))

@@ -121,7 +121,7 @@ These govern *how changes are made*, not just the code:
 |---|---|---|
 | ruff (lint + format) | style baseline, import order | ✅ configured (line-length 100) |
 | ruff `C901` | complexity cap (§3) | ✅ adopted: max-complexity = 10 |
-| mypy | type checking (§4.4) | ✅ adopted, lenient mode on `src/kitegen` |
+| mypy | type checking (§4.4) | ✅ adopted, strict-ish (`disallow_untyped_defs`) on `src/kitegen` |
 | pytest-cov + CI | coverage gate (§6.7) | ✅ adopted: kernel ≥ 80%, enforced in CI |
 | GitHub Actions | run lint + types + tests + coverage on every push/PR | ✅ adopted |
 
@@ -132,7 +132,7 @@ These govern *how changes are made*, not just the code:
 1. **File hard cap = 1000 lines** (not 500). Target ≤ 300 remains.
 2. **`graph.py` (442) split** — done: builder stays in `graph.py`, compiled runner moved to `_runner.py` (private module; public imports unchanged).
 3. **`Agent.execute` (~110 lines) refactored** into stage helpers — the demonstration case for §3.
-4. **Type checker = mypy**, lenient mode scoped to `src/kitegen`.
+4. **Type checker = mypy**, scoped to `src/kitegen` with `check_untyped_defs` + `disallow_untyped_defs` — every def is fully annotated. Ratchet further toward `strict` over time.
 5. **Coverage gate 80% on kernel enforced in CI now** (not measure-only).
 6. **Docstrings: Google style** confirmed.
 7. **`demo/` follows the same standards** — no relaxation.

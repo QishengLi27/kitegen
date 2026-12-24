@@ -289,7 +289,7 @@ class OpenAIAdapter(LLMAdapter):
             timeout = float(env_timeout) if env_timeout is not None else 120.0
         self.timeout = timeout
 
-    def _ensure_client(self):
+    def _ensure_client(self) -> None:
         if self._client is not None:
             return
         import os

@@ -20,8 +20,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from kitegen.agent import Agent
-from kitegen.core import ConfigError, Context
-from kitegen.graph import Graph
+from kitegen.core import ConfigError, Context, Runnable
+from kitegen.graph import Graph, NodeFn, RouterFn
 from kitegen.llm import LLMAdapter
 from kitegen.tool import Tool
 
@@ -150,7 +150,7 @@ def deep_research(
     report_prompt: str | None = None,
     report_schema: type | None = None,
     input_key: str = "input",
-):
+) -> Runnable:
     """Build an iterative deep-research flow as a compiled Graph.
 
     State contract: ``input`` -> ``queries[]``, ``findings[]`` (each
@@ -198,7 +198,7 @@ def deep_research(
     )
 
 
-def _make_planner(agents: _ResearchAgents, *, breadth: int, input_key: str):
+def _make_planner(agents: _ResearchAgents, *, breadth: int, input_key: str) -> NodeFn:
     """Node: turn the question (plus known gaps) into up to ``breadth`` queries."""
 
     async def _plan(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -214,7 +214,7 @@ def _make_planner(agents: _ResearchAgents, *, breadth: int, input_key: str):
     return _plan
 
 
-def _make_search_branch(agents: _ResearchAgents, search_tool: Tool):
+def _make_search_branch(agents: _ResearchAgents, search_tool: Tool) -> NodeFn:
     """Branch node: run one query through the search tool and summarize it."""
 
     async def _search_branch(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -234,7 +234,7 @@ def _make_search_branch(agents: _ResearchAgents, search_tool: Tool):
     return _search_branch
 
 
-def _make_synthesizer(agents: _ResearchAgents, *, input_key: str):
+def _make_synthesizer(agents: _ResearchAgents, *, input_key: str) -> NodeFn:
     """Node: merge the round's findings into ``findings`` and synthesize."""
 
     async def _synthesize(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -247,7 +247,7 @@ def _make_synthesizer(agents: _ResearchAgents, *, input_key: str):
     return _synthesize
 
 
-def _make_gap_analyzer(agents: _ResearchAgents, *, input_key: str):
+def _make_gap_analyzer(agents: _ResearchAgents, *, input_key: str) -> NodeFn:
     """Node: list what the current synthesis still misses."""
 
     async def _analyze_gaps(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -262,7 +262,7 @@ def _make_gap_analyzer(agents: _ResearchAgents, *, input_key: str):
     return _analyze_gaps
 
 
-def _make_router(*, max_depth: int):
+def _make_router(*, max_depth: int) -> RouterFn:
     """Router: loop while gaps remain and the depth cap is not reached."""
 
     def _route(state: dict[str, Any]) -> str:
@@ -273,7 +273,7 @@ def _make_router(*, max_depth: int):
     return _route
 
 
-def _make_report_writer(agents: _ResearchAgents, *, cite_sources: bool, input_key: str):
+def _make_report_writer(agents: _ResearchAgents, *, cite_sources: bool, input_key: str) -> NodeFn:
     """Node: write the final report from the synthesis (plus sources)."""
 
     async def _report(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
@@ -297,7 +297,7 @@ def _wire_graph(
     max_depth: int,
     cite_sources: bool,
     input_key: str,
-):
+) -> Runnable:
     """Assemble planner -> parallel search -> synthesize -> gaps -> report."""
     g = Graph()
     g.add_node("planner", _make_planner(agents, breadth=breadth, input_key=input_key))

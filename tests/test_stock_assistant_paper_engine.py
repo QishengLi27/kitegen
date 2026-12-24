@@ -19,11 +19,11 @@ def isolated(tmp_path, monkeypatch):
     )
     # Research always cache-hits -- tests never touch the LLM or real cache files
     monkeypatch.setattr(
-        "examples.stock_assistant.paper_engine.get_cached_research",
+        "examples.stock_assistant.paper_research.get_cached_research",
         lambda symbol: {"report": "cached research report", "generated_at": "2026-08-17T10:00:00"},
     )
     monkeypatch.setattr(
-        "examples.stock_assistant.paper_engine.cache_research", lambda symbol, report: None
+        "examples.stock_assistant.paper_research.cache_research", lambda symbol, report: None
     )
     # Explicit universe -- otherwise get_universe falls back to the real
     # portfolio on disk, which tests must never depend on
@@ -136,7 +136,7 @@ def test_research_cache_miss_generates_and_caches(isolated, monkeypatch):
     generated_inputs = []
 
     monkeypatch.setattr(
-        "examples.stock_assistant.paper_engine.get_cached_research", lambda symbol: None
+        "examples.stock_assistant.paper_research.get_cached_research", lambda symbol: None
     )
 
     class _FakeResearcher:
@@ -145,10 +145,10 @@ def test_research_cache_miss_generates_and_caches(isolated, monkeypatch):
             return {"output": "fresh research: bullish regime, support 9.5"}
 
     monkeypatch.setattr(
-        "examples.stock_assistant.paper_engine.market_researcher", _FakeResearcher()
+        "examples.stock_assistant.paper_research.market_researcher", _FakeResearcher()
     )
     monkeypatch.setattr(
-        "examples.stock_assistant.paper_engine.cache_research",
+        "examples.stock_assistant.paper_research.cache_research",
         lambda symbol, report: cached_reports.append((symbol, report)),
     )
 

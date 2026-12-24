@@ -15,14 +15,11 @@ BufferMemory (F6) so it remembers its own prior decisions across ticks.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
-from dataclasses import dataclass
 from datetime import date
 
 import kitegen as kg
-from examples.stock_assistant.agents import RISK_MODE_INSTRUCTIONS, _get_llm, market_researcher
-from examples.stock_assistant.cache import cache_research, get_cached_research
+from examples.stock_assistant.agents import RISK_MODE_INSTRUCTIONS, _get_llm
 from examples.stock_assistant.monitor import _fetch_all
 from examples.stock_assistant.paper import (
     PaperAccount,
@@ -30,6 +27,12 @@ from examples.stock_assistant.paper import (
     is_symbol_tradable,
     is_trading_time,
     load_config,
+)
+from examples.stock_assistant.paper_research import _ensure_research
+from examples.stock_assistant.paper_rules import (
+    _apply_decision,
+    _forced_stop_losses,
+    _TradeContext,
 )
 from examples.stock_assistant.tools import compute_signal, set_risk_mode
 
@@ -97,54 +100,6 @@ paper_trader = kg.Agent(
     output_schema=TradeDecisions,  # F7: machine-typed decisions
     memory=kg.BufferMemory(size=6),  # F6: remembers the last 3 ticks
 )
-
-
-# -- Research reports ---------------------------------------------------------
-
-# Research text is long -- the decision prompt carries a digest per symbol
-RESEARCH_DIGEST_CHARS = 500
-
-
-async def _ensure_research(prices: dict[str, float]) -> dict[str, str]:
-    """Return a research digest per symbol.
-
-    Cached reports within TTL are reused (shared cache with the chat
-    assistant). On miss or stale, market_researcher generates a fresh
-    report which is stored back into the cache.
-    """
-    digests: dict[str, str] = {}
-    for symbol in prices:
-        cached = get_cached_research(symbol)
-        if cached:
-            report = cached["report"]
-            logger.info("[paper] research cache hit for %s (%s)", symbol, cached["generated_at"])
-        else:
-            try:
-                result = await market_researcher.execute(
-                    {
-                        "input": (
-                            f"Analyze {symbol} for a trading decision. Cover: "
-                            f"trend regime (bull/bear/range), key support/resistance "
-                            f"levels, and the main risks. Be concise -- 250 words max."
-                        ),
-                    }
-                )
-                report = result.get("output", "")
-                if report:
-                    # cache is best-effort
-                    with contextlib.suppress(OSError):
-                        cache_research(symbol, report)
-                else:
-                    report = "(research unavailable)"
-                logger.info("[paper] generated research for %s (%d chars)", symbol, len(report))
-            except Exception as e:
-                logger.warning("[paper] research failed for %s: %s", symbol, e)
-                report = "(research unavailable)"
-
-        digests[symbol] = report[:RESEARCH_DIGEST_CHARS] + (
-            "..." if len(report) > RESEARCH_DIGEST_CHARS else ""
-        )
-    return digests
 
 
 # -- Tick ---------------------------------------------------------------------
@@ -285,116 +240,6 @@ def _decision_prompt(config, account, equity: float, signals: dict, reports: dic
         + "\n\n".join(f"{s}:\n{signals[s]}\nResearch: {reports[s]}" for s in signals)
         + "\n\nOutput your decisions as strict JSON."
     )
-
-
-@dataclass
-class _TradeContext:
-    """Everything a decision needs for rule enforcement."""
-
-    account: PaperAccount
-    config: object
-    prices: dict[str, float]
-    equity: float
-    today: date
-
-
-def _apply_decision(d, tctx: _TradeContext):
-    """Validate one untrusted LLM decision and execute it.
-
-    Returns ``(trade, None)`` on execution, ``(None, blocked_entry)`` when a
-    rule blocks it, or ``(None, None)`` for a hold.
-    """
-    try:
-        # TradeDecision is a typed object (pydantic/dataclass) -- attribute access
-        symbol = str(d.symbol).upper().strip()
-        action = str(d.action).lower()
-        shares = int(d.shares or 0)
-        reason = (d.reason or "").strip()[:200] or "agent decision"
-    except (AttributeError, TypeError, ValueError) as e:
-        return None, {"symbol": "?", "reason": f"malformed decision: {e}"}
-
-    price = tctx.prices.get(symbol)
-    if price is None or price <= 0:
-        return None, {"symbol": symbol, "reason": f"invalid price {price}"}
-
-    # Per-market trading hours: an A-share can't trade during US hours
-    # even though the global tick gate saw "some market open"
-    tradable, why_not = is_symbol_tradable(symbol)
-    if not tradable:
-        return None, {"symbol": symbol, "reason": why_not}
-
-    try:
-        if action == "buy":
-            return _apply_buy(symbol, shares, price, reason, tctx)
-        if action == "sell":
-            trade = tctx.account.sell(
-                symbol,
-                shares,
-                price,
-                reason,
-                tctx.config.fee_rate,
-                t_plus_1=tctx.config.t_plus_1,
-                today=tctx.today,
-            )
-            return trade, None
-        return None, None  # hold
-    except ValueError as e:
-        return None, {"symbol": symbol, "reason": str(e)}
-
-
-def _apply_buy(symbol: str, shares: int, price: float, reason: str, tctx: _TradeContext):
-    """Enforce position cap and cash limit, then buy (or report the block)."""
-    if shares <= 0:
-        return None, {"symbol": symbol, "reason": "invalid share count"}
-
-    # Position cap: value after buy <= max_position_pct * equity
-    cap_value = tctx.config.max_position_pct * tctx.equity
-    current_value = (
-        tctx.account.positions[symbol].shares * price if symbol in tctx.account.positions else 0.0
-    )
-    affordable = int(tctx.account.cash / (price * (1 + tctx.config.fee_rate)))
-    shares = min(shares, affordable)
-    allowed = int((cap_value - current_value) / price)
-    shares = min(shares, allowed)
-    if shares <= 0:
-        return None, {
-            "symbol": symbol,
-            "reason": f"position cap {tctx.config.max_position_pct:.0%} or cash limit",
-        }
-    return tctx.account.buy(symbol, shares, price, reason, tctx.config.fee_rate), None
-
-
-def _forced_stop_losses(tctx: _TradeContext, executed: list, blocked: list[dict]) -> None:
-    """Sell positions that breached their stop-loss (agent-independent).
-
-    A stop can only execute when the symbol's own market is open -- a 2 AM
-    forced sell of an A-share is not possible in reality, so it's skipped
-    and remains armed for the next session.
-    """
-    for symbol, pos in list(tctx.account.positions.items()):
-        price = tctx.prices.get(symbol)
-        if price is None:
-            continue
-
-        tradable, _ = is_symbol_tradable(symbol)
-        if not tradable:
-            continue  # market closed -- the stop stays armed
-
-        if price <= pos.cost_basis * (1 - tctx.config.stop_loss_pct):
-            try:
-                trade = tctx.account.sell(
-                    symbol,
-                    0,
-                    price,
-                    f"forced stop-loss: price {price} below "
-                    f"{pos.cost_basis * (1 - tctx.config.stop_loss_pct):.2f}",
-                    tctx.config.fee_rate,
-                    t_plus_1=tctx.config.t_plus_1,
-                    today=tctx.today,
-                )
-                executed.append(trade)
-            except ValueError as e:
-                blocked.append({"symbol": symbol, "reason": f"forced stop blocked: {e}"})
 
 
 def _tick_summary(account, equity: float, executed: list, blocked: list[dict]) -> dict:

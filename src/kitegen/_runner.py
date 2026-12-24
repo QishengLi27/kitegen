@@ -243,14 +243,7 @@ class Agent(Runnable):
             self._emit(queue, NodeStart(node=current, path=node_path))
 
             trace = NodeTrace(node=current, started_at=time.time())
-            ctx = Context(
-                thread_id=tid,
-                node_name=current,
-                path=node_path,
-                budget=budget,
-                _stream_queue=queue,
-                _checkpointer=self._checkpointer,
-            )
+            ctx = self._make_context(tid, current, node_path, queue, budget)
             try:
                 if spec is not None:
                     state, interrupt_payload = await self._run_parallel(
@@ -262,16 +255,7 @@ class Agent(Runnable):
                         node_fn, state, ctx, max_retries, trace
                     )
             except BudgetExceededError as e:
-                # Graceful: keep partial results, flag the state, checkpoint.
-                trace.error = str(e)
-                state["budget_exceeded"] = True
-                self._emit(
-                    queue,
-                    BudgetExceeded(node=current, used=e.used, limit=e.limit, path=node_path),
-                )
-                if self._checkpointer:
-                    await self._checkpointer.save(state, tid)
-                return state
+                return await self._stop_for_budget(ctx, state, trace, e)
             except Exception as e:
                 trace.error = str(e)
                 self._emit(queue, NodeError(node=current, error=str(e), path=node_path))
@@ -280,13 +264,7 @@ class Agent(Runnable):
             state["_node_history"].append(trace)
 
             if interrupt_payload is not None:
-                state["_interrupted_at"] = current
-                if self._checkpointer:
-                    await self._checkpointer.save(state, tid)
-                self._emit(
-                    queue, Interrupt(node=current, payload=interrupt_payload, path=node_path)
-                )
-                return state
+                return await self._stop_for_interrupt(ctx, state, interrupt_payload)
 
             self._emit(queue, NodeEnd(node=current, trace=trace, path=node_path))
             current = await self._next(current, state)
@@ -294,6 +272,53 @@ class Agent(Runnable):
         state["_completed"] = True
         if self._checkpointer:
             await self._checkpointer.save(state, tid)
+        return state
+
+    def _make_context(
+        self,
+        tid: str,
+        current: str,
+        node_path: str,
+        queue: asyncio.Queue | None,
+        budget: Budget | None,
+    ) -> Context:
+        """Build the per-node Context handed to the executing node."""
+        return Context(
+            thread_id=tid,
+            node_name=current,
+            path=node_path,
+            budget=budget,
+            _stream_queue=queue,
+            _checkpointer=self._checkpointer,
+        )
+
+    async def _stop_for_budget(
+        self, ctx: Context, state: dict[str, Any], trace: NodeTrace, e: BudgetExceededError
+    ) -> dict[str, Any]:
+        """Graceful stop: keep partial results, flag the state, checkpoint."""
+        assert ctx.node_name is not None  # the runner always sets it
+        trace.error = str(e)
+        state["budget_exceeded"] = True
+        self._emit(
+            ctx._stream_queue,
+            BudgetExceeded(node=ctx.node_name, used=e.used, limit=e.limit, path=ctx.path),
+        )
+        if self._checkpointer:
+            await self._checkpointer.save(state, ctx.thread_id)
+        return state
+
+    async def _stop_for_interrupt(
+        self, ctx: Context, state: dict[str, Any], payload: Any
+    ) -> dict[str, Any]:
+        """Checkpoint and emit an Interrupt event so the caller can resume."""
+        assert ctx.node_name is not None  # the runner always sets it
+        state["_interrupted_at"] = ctx.node_name
+        if self._checkpointer:
+            await self._checkpointer.save(state, ctx.thread_id)
+        self._emit(
+            ctx._stream_queue,
+            Interrupt(node=ctx.node_name, payload=payload, path=ctx.path),
+        )
         return state
 
     async def _restore_checkpoint(self, state: dict[str, Any], tid: str) -> dict[str, Any]:

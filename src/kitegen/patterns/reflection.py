@@ -62,9 +62,31 @@ def reflection(
     Returns:
         A compiled Graph — runnable standalone or as a nested node.
     """
+    generator, critic = _build_agents(
+        llm,
+        generator_prompt=generator_prompt,
+        critic_prompt=critic_prompt,
+        threshold=threshold,
+    )
+    return _wire_graph(
+        generator,
+        critic,
+        threshold=threshold,
+        max_iterations=max_iterations,
+        input_key=input_key,
+        output_key=output_key,
+    )
+
+
+def _build_agents(
+    llm: LLMAdapter,
+    *,
+    generator_prompt: str | None,
+    critic_prompt: str | None,
+    threshold: int,
+) -> tuple[Agent, Agent]:
     gen_prompt = generator_prompt or DEFAULT_GENERATOR_PROMPT
     crit_prompt = (critic_prompt or DEFAULT_CRITIC_PROMPT).replace("{threshold}", str(threshold))
-
     generator = Agent(
         role="generator",
         goal="Produce and revise drafts",
@@ -81,6 +103,11 @@ def reflection(
         input_key="_critic_input",
         output_key="_critic_raw",
     )
+    return generator, critic
+
+
+def _make_generate(generator: Agent, *, input_key: str):
+    """Node: draft from the request, revising against any prior critique."""
 
     async def _generate(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         gen_input = str(state.get(input_key, ""))
@@ -90,6 +117,12 @@ def reflection(
                 f"\n\nCritique to address:\n{state['critique']}"
             )
         return await generator.execute({**state, "_gen_input": gen_input}, ctx)
+
+    return _generate
+
+
+def _make_criticize(critic: Agent, *, input_key: str):
+    """Node: score the current draft and count the iteration."""
 
     async def _criticize(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         critic_input = (
@@ -102,21 +135,50 @@ def reflection(
         result["iterations"] = result.get("iterations", 0) + 1
         return result
 
+    return _criticize
+
+
+def _make_should_retry(*, threshold: int, max_iterations: int):
+    """Router: loop while the score is below the bar and under the cap."""
+
     def _should_retry(state: dict[str, Any]) -> str:
         below_bar = state.get("score", 0) < threshold
         under_cap = state.get("iterations", 0) < max_iterations
         return "retry" if below_bar and under_cap else "done"
 
+    return _should_retry
+
+
+def _make_finalize(*, output_key: str):
+    """Node: emit the last draft as the final output."""
+
     async def _finalize(state: dict[str, Any]) -> dict[str, Any]:
         return {**state, output_key: state.get("draft", "")}
 
+    return _finalize
+
+
+def _wire_graph(
+    generator: Agent,
+    critic: Agent,
+    *,
+    threshold: int,
+    max_iterations: int,
+    input_key: str,
+    output_key: str,
+):
+    """Assemble generate -> criticize (loop) -> finalize and compile."""
     g = Graph()
-    g.add_node("generator", _generate)
-    g.add_node("critic", _criticize)
-    g.add_node("finalize", _finalize)
+    g.add_node("generator", _make_generate(generator, input_key=input_key))
+    g.add_node("critic", _make_criticize(critic, input_key=input_key))
+    g.add_node("finalize", _make_finalize(output_key=output_key))
     g.set_entry_point("generator")
     g.add_edge("generator", "critic")
-    g.add_conditional_edges("critic", _should_retry, {"retry": "generator", "done": "finalize"})
+    g.add_conditional_edges(
+        "critic",
+        _make_should_retry(threshold=threshold, max_iterations=max_iterations),
+        {"retry": "generator", "done": "finalize"},
+    )
     return g.compile()
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from kitegen.agent import Agent
@@ -70,45 +71,96 @@ def plan_execute(
     Returns:
         A compiled Graph — runnable standalone or as a nested node.
     """
-    planner = Agent(
-        role="planner",
-        goal="Break requests into steps",
-        system_prompt=planner_prompt or DEFAULT_PLANNER_PROMPT,
-        llm=llm,
-        input_key=input_key,
-        output_key="_plan_raw",
-    )
-    step_runner = Agent(
-        role="executor",
-        goal="Execute one plan step with tools",
+    agents = _build_agents(
+        llm,
         tools=tools,
-        llm=llm,
-        input_key="_step",
-        output_key="_step_result",
+        planner_prompt=planner_prompt,
+        replanner_prompt=replanner_prompt,
+        input_key=input_key,
     )
-    replanner = Agent(
-        role="replanner",
-        goal="Judge results and decide whether to replan",
-        system_prompt=replanner_prompt or DEFAULT_REPLANNER_PROMPT,
-        llm=llm,
-        input_key="_replan_input",
-        output_key="_replan_raw",
+    return _wire_graph(
+        agents,
+        executor=executor,
+        max_replans=max_replans,
+        input_key=input_key,
+        output_key=output_key,
     )
 
+
+@dataclass
+class _PlanAgents:
+    """The internal agents of a plan_execute flow."""
+
+    planner: Agent
+    step_runner: Agent
+    replanner: Agent
+
+
+def _build_agents(
+    llm: LLMAdapter,
+    *,
+    tools: list[Tool] | None,
+    planner_prompt: str | None,
+    replanner_prompt: str | None,
+    input_key: str,
+) -> _PlanAgents:
+    return _PlanAgents(
+        planner=Agent(
+            role="planner",
+            goal="Break requests into steps",
+            system_prompt=planner_prompt or DEFAULT_PLANNER_PROMPT,
+            llm=llm,
+            input_key=input_key,
+            output_key="_plan_raw",
+        ),
+        step_runner=Agent(
+            role="executor",
+            goal="Execute one plan step with tools",
+            tools=tools,
+            llm=llm,
+            input_key="_step",
+            output_key="_step_result",
+        ),
+        replanner=Agent(
+            role="replanner",
+            goal="Judge results and decide whether to replan",
+            system_prompt=replanner_prompt or DEFAULT_REPLANNER_PROMPT,
+            llm=llm,
+            input_key="_replan_input",
+            output_key="_replan_raw",
+        ),
+    )
+
+
+def _make_planner(agents: _PlanAgents):
+    """Node: parse the initial step list and reset execution bookkeeping."""
+
     async def _plan(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
-        result = await planner.execute(state, ctx)
+        result = await agents.planner.execute(state, ctx)
         result["plan"] = _parse_steps(result.get("_plan_raw") or "")
         result["step_results"] = []
         result["replans"] = 0
         return result
 
+    return _plan
+
+
+def _make_execute(agents: _PlanAgents):
+    """Node: run every planned step through the executor agent."""
+
     async def _execute(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         results = list(state.get("step_results", []))
         for step in state.get("plan", []):
-            ran = await step_runner.execute({**state, "_step": step}, ctx)
+            ran = await agents.step_runner.execute({**state, "_step": step}, ctx)
             results.append({"step": step, "result": ran.get("_step_result", "")})
         state["step_results"] = results
         return state
+
+    return _execute
+
+
+def _make_replan(agents: _PlanAgents, *, max_replans: int, input_key: str):
+    """Node: judge step results; finish or replan (capped at ``max_replans``)."""
 
     async def _replan(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         payload = (
@@ -116,7 +168,7 @@ def plan_execute(
             f"Executed steps and results:\n"
             f"{json.dumps(state.get('step_results', []), indent=2)}"
         )
-        result = await replanner.execute({**state, "_replan_input": payload}, ctx)
+        result = await agents.replanner.execute({**state, "_replan_input": payload}, ctx)
         decision = _parse_decision(result.get("_replan_raw") or "")
         if decision["replan"] and result.get("replans", 0) >= max_replans:
             decision = {"replan": False, "final_answer": None}  # capped: finish
@@ -127,18 +179,38 @@ def plan_execute(
             result["step_results"] = []
         return result
 
-    def _route(state: dict[str, Any]) -> str:
-        return "replan" if state.get("_decision", {}).get("replan") else "done"
+    return _replan
+
+
+def _route(state: dict[str, Any]) -> str:
+    """Loop back to the executor while the replanner asks for more steps."""
+    return "replan" if state.get("_decision", {}).get("replan") else "done"
+
+
+def _make_finalize(*, output_key: str):
+    """Node: emit the replanner's answer (or a step-result synthesis)."""
 
     async def _finalize(state: dict[str, Any]) -> dict[str, Any]:
         answer = state.get("_decision", {}).get("final_answer") or _synthesize(state)
         return {**state, output_key: answer}
 
+    return _finalize
+
+
+def _wire_graph(
+    agents: _PlanAgents,
+    *,
+    executor: Any | None,
+    max_replans: int,
+    input_key: str,
+    output_key: str,
+):
+    """Assemble plan -> execute -> replan (loop) -> finalize and compile."""
     g = Graph()
-    g.add_node("planner", _plan)
-    g.add_node("executor", executor or _execute)
-    g.add_node("replanner", _replan)
-    g.add_node("finalize", _finalize)
+    g.add_node("planner", _make_planner(agents))
+    g.add_node("executor", executor or _make_execute(agents))
+    g.add_node("replanner", _make_replan(agents, max_replans=max_replans, input_key=input_key))
+    g.add_node("finalize", _make_finalize(output_key=output_key))
     g.set_entry_point("planner")
     g.add_edge("planner", "executor")
     g.add_edge("executor", "replanner")

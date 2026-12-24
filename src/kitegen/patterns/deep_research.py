@@ -153,9 +153,6 @@ def deep_research(
 ):
     """Build an iterative deep-research flow as a compiled Graph.
 
-    Wiring: planner → parallel searchers (K5 fan-out) → synthesizer →
-    gap_analyzer → (gaps & depth < max_depth → planner | report_writer).
-
     State contract: ``input`` → ``queries[]``, ``findings[]`` (each
     ``{query, summary, sources[{id, title, url}]}``), ``synthesis``,
     ``gaps[]``, ``depth``, ``report``.
@@ -190,6 +187,19 @@ def deep_research(
         report_prompt=report_prompt,
         report_schema=report_schema,
     )
+    return _wire_graph(
+        agents,
+        search_tool=search_tool,
+        searcher=searcher,
+        breadth=breadth,
+        max_depth=max_depth,
+        cite_sources=cite_sources,
+        input_key=input_key,
+    )
+
+
+def _make_planner(agents: _ResearchAgents, *, breadth: int, input_key: str):
+    """Node: turn the question (plus known gaps) into up to ``breadth`` queries."""
 
     async def _plan(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         planner_input = f"Research question: {state.get(input_key, '')}"
@@ -200,6 +210,12 @@ def deep_research(
         result["queries"] = _parse_string_list(result.get("_plan_raw") or "", "queries")[:breadth]
         result["depth"] = result.get("depth", 0) + 1
         return result
+
+    return _plan
+
+
+def _make_search_branch(agents: _ResearchAgents, search_tool: Tool):
+    """Branch node: run one query through the search tool and summarize it."""
 
     async def _search_branch(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         query = state["item"]
@@ -215,12 +231,24 @@ def deep_research(
             "sources": _extract_sources(raw),
         }
 
+    return _search_branch
+
+
+def _make_synthesizer(agents: _ResearchAgents, *, input_key: str):
+    """Node: merge the round's findings into ``findings`` and synthesize."""
+
     async def _synthesize(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         prior = state.get("findings", [])
         valid = _valid_round_findings(state.get("_round_findings", []))
         state["findings"] = prior + _assign_source_ids(valid, _source_count(prior))
         synth_input = _format_findings(str(state.get(input_key, "")), state["findings"])
         return await agents.synthesizer.execute({**state, "_synth_input": synth_input}, ctx)
+
+    return _synthesize
+
+
+def _make_gap_analyzer(agents: _ResearchAgents, *, input_key: str):
+    """Node: list what the current synthesis still misses."""
 
     async def _analyze_gaps(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         payload = (
@@ -231,10 +259,22 @@ def deep_research(
         result["gaps"] = _parse_string_list(result.get("_gaps_raw") or "", "gaps")
         return result
 
+    return _analyze_gaps
+
+
+def _make_router(*, max_depth: int):
+    """Router: loop while gaps remain and the depth cap is not reached."""
+
     def _route(state: dict[str, Any]) -> str:
         has_gaps = bool(state.get("gaps"))
         under_cap = state.get("depth", 0) < max_depth
         return "research" if has_gaps and under_cap else "done"
+
+    return _route
+
+
+def _make_report_writer(agents: _ResearchAgents, *, cite_sources: bool, input_key: str):
+    """Node: write the final report from the synthesis (plus sources)."""
 
     async def _report(state: dict[str, Any], ctx: Context) -> dict[str, Any]:
         payload = (
@@ -245,24 +285,43 @@ def deep_research(
             payload += "\n\nSources:\n" + _format_sources(state.get("findings", []))
         return await agents.report_writer.execute({**state, "_report_input": payload}, ctx)
 
+    return _report
+
+
+def _wire_graph(
+    agents: _ResearchAgents,
+    *,
+    search_tool: Tool,
+    searcher: Any | None,
+    breadth: int,
+    max_depth: int,
+    cite_sources: bool,
+    input_key: str,
+):
+    """Assemble planner -> parallel search -> synthesize -> gaps -> report."""
     g = Graph()
-    g.add_node("planner", _plan)
+    g.add_node("planner", _make_planner(agents, breadth=breadth, input_key=input_key))
     g.add_parallel(
         "search_all",
         over="queries",
-        node=searcher or _search_branch,
+        node=searcher or _make_search_branch(agents, search_tool),
         into="_round_findings",
         on_error="collect_errors",
     )
-    g.add_node("synthesizer", _synthesize)
-    g.add_node("gap_analyzer", _analyze_gaps)
-    g.add_node("report_writer", _report)
+    g.add_node("synthesizer", _make_synthesizer(agents, input_key=input_key))
+    g.add_node("gap_analyzer", _make_gap_analyzer(agents, input_key=input_key))
+    g.add_node(
+        "report_writer",
+        _make_report_writer(agents, cite_sources=cite_sources, input_key=input_key),
+    )
     g.set_entry_point("planner")
     g.add_edge("planner", "search_all")
     g.add_edge("search_all", "synthesizer")
     g.add_edge("synthesizer", "gap_analyzer")
     g.add_conditional_edges(
-        "gap_analyzer", _route, {"research": "planner", "done": "report_writer"}
+        "gap_analyzer",
+        _make_router(max_depth=max_depth),
+        {"research": "planner", "done": "report_writer"},
     )
     return g.compile()
 

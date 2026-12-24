@@ -62,6 +62,23 @@ app = g.compile(checkpointer=kg.MemorySaver())
 
 Every nested event lands in one stream with a hierarchical path (`research.search_all[2]`), so you always know where a token came from.
 
+## Human approval tiers (HITL)
+
+`deep_research` and `plan_execute` can pause for a human before they act — no extra machinery, just the kernel's `interrupt`/`resume`:
+
+```python
+dr = deep_research(llm=..., search_tool=..., hitl="plan", checkpointer=kg.MemorySaver())
+state = await dr.invoke({"input": "..."}, thread_id="t1")
+# Interrupt payload: {"kind": "queries", "depth": 1, "queries": [...]}
+state = await dr.resume({"approved": True, "queries": ["edited query"]}, thread_id="t1")
+```
+
+- `deep_research(hitl="plan")` — approve or edit each round's queries before the search fan-out
+- `plan_execute(hitl="plan")` — approve or edit the step list before execution (and after every replan)
+- `plan_execute(hitl="steps")` — the above, plus approve, edit, or skip each step individually
+
+Resuming with `{"approved": False}` ends the run cleanly: state gets `_hitl_rejected` and the output synthesizes whatever already ran.
+
 ## Kernel capabilities
 
 - **Unified event bus** — one typed stream (`NodeStart`, `ToolCallEvent`, `TokenEvent`, `Interrupt`, …) from any nesting depth, live, never replayed

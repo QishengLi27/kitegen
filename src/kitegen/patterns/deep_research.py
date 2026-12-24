@@ -17,12 +17,14 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from kitegen.agent import Agent
+from kitegen.checkpoint import Checkpointer
 from kitegen.core import ConfigError, Context, Runnable
 from kitegen.graph import Graph, NodeFn, RouterFn
 from kitegen.llm import LLMAdapter
+from kitegen.patterns._hitl import is_rejected, make_approval_node, require_checkpointer
 from kitegen.tool import Tool
 
 DEFAULT_PLANNER_PROMPT = (
@@ -149,6 +151,8 @@ def deep_research(
     gap_prompt: str | None = None,
     report_prompt: str | None = None,
     report_schema: type | None = None,
+    hitl: Literal["off", "plan"] = "off",
+    checkpointer: Checkpointer | None = None,
     input_key: str = "input",
 ) -> Runnable:
     """Build an iterative deep-research flow as a compiled Graph.
@@ -156,6 +160,14 @@ def deep_research(
     State contract: ``input`` -> ``queries[]``, ``findings[]`` (each
     ``{query, summary, sources[{id, title, url}]}``), ``synthesis``,
     ``gaps[]``, ``depth``, ``report``.
+
+    With ``hitl="plan"``, a human approves each round's queries before the
+    search fan-out. The flow pauses on an ``Interrupt`` event with payload
+    ``{"kind": "queries", "depth": d, "queries": [...]}``; resume with
+    ``await dr.resume({"approved": True}, thread_id=...)`` -- the resume
+    dict may carry an edited ``queries`` list. ``{"approved": False}``
+    ends the run: state gets ``_hitl_rejected`` and the report is written
+    from whatever findings already exist.
 
     Args:
         llm: Adapter shared by all internal agents.
@@ -171,11 +183,23 @@ def deep_research(
         gap_prompt: Override for the gap analyzer's system prompt.
         report_prompt: Override for the report writer's system prompt.
         report_schema: Optional structured-output type for the report.
+        hitl: ``"off"`` (default) or ``"plan"`` (approve/edit the queries
+            of every research round before searching).
+        checkpointer: Required when ``hitl`` is on -- resume reads the
+            checkpointed state.
         input_key: State key to read the research question from.
 
     Returns:
         A compiled Graph -- runnable standalone or as a nested node.
+
+    Usage:
+        dr = deep_research(llm=llm, search_tool=search, hitl="plan",
+                           checkpointer=MemorySaver())
+        state = await dr.invoke({"input": "..."}, thread_id="t1")
+        # state["_interrupted_at"] == "approve_queries"
+        state = await dr.resume({"approved": True}, thread_id="t1")
     """
+    require_checkpointer(hitl, checkpointer)
     agents = _build_agents(
         llm=llm,
         breadth=breadth,
@@ -194,8 +218,34 @@ def deep_research(
         breadth=breadth,
         max_depth=max_depth,
         cite_sources=cite_sources,
+        hitl=hitl,
+        checkpointer=checkpointer,
         input_key=input_key,
     )
+
+
+def _make_approve_queries() -> NodeFn:
+    """Approval node: human reviews (and may edit) the round's queries."""
+    return make_approval_node(
+        kind="queries",
+        build_payload=lambda state: {
+            "depth": state.get("depth", 0),
+            "queries": list(state.get("queries", [])),
+        },
+        apply_decision=_apply_queries_decision,
+    )
+
+
+def _apply_queries_decision(state: dict[str, Any], decision: dict[str, Any]) -> dict[str, Any]:
+    queries = decision.get("queries")
+    if queries is not None:
+        state["queries"] = [str(q) for q in queries]
+    return state
+
+
+def _after_approval(state: dict[str, Any]) -> str:
+    """Route query approval: rejected ends the run at the report writer."""
+    return "rejected" if is_rejected(state) else "approved"
 
 
 def _make_planner(agents: _ResearchAgents, *, breadth: int, input_key: str) -> NodeFn:
@@ -296,6 +346,8 @@ def _wire_graph(
     breadth: int,
     max_depth: int,
     cite_sources: bool,
+    hitl: str,
+    checkpointer: Checkpointer | None,
     input_key: str,
 ) -> Runnable:
     """Assemble planner -> parallel search -> synthesize -> gaps -> report."""
@@ -315,7 +367,16 @@ def _wire_graph(
         _make_report_writer(agents, cite_sources=cite_sources, input_key=input_key),
     )
     g.set_entry_point("planner")
-    g.add_edge("planner", "search_all")
+    if hitl == "plan":
+        g.add_node("approve_queries", _make_approve_queries())
+        g.add_edge("planner", "approve_queries")
+        g.add_conditional_edges(
+            "approve_queries",
+            _after_approval,
+            {"approved": "search_all", "rejected": "report_writer"},
+        )
+    else:
+        g.add_edge("planner", "search_all")
     g.add_edge("search_all", "synthesizer")
     g.add_edge("synthesizer", "gap_analyzer")
     g.add_conditional_edges(
@@ -323,7 +384,7 @@ def _wire_graph(
         _make_router(max_depth=max_depth),
         {"research": "planner", "done": "report_writer"},
     )
-    return g.compile()
+    return g.compile(checkpointer=checkpointer)
 
 
 def _report_prompt(cite_sources: bool, report_schema: type | None) -> str:

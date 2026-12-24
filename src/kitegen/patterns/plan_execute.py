@@ -21,7 +21,7 @@ from kitegen.checkpoint import Checkpointer
 from kitegen.core import ConfigError, Context, Runnable
 from kitegen.graph import Graph, NodeFn
 from kitegen.llm import LLMAdapter
-from kitegen.patterns._hitl import is_rejected, make_approval_node
+from kitegen.patterns._hitl import is_rejected, make_approval_node, require_checkpointer
 from kitegen.tool import Tool
 
 DEFAULT_PLANNER_PROMPT = (
@@ -116,10 +116,7 @@ def plan_execute(
 
 def _validate_hitl(hitl: str, *, executor: Any | None, checkpointer: Checkpointer | None) -> None:
     """Fail loudly on HITL configurations that cannot work."""
-    if hitl == "off":
-        return
-    if checkpointer is None:
-        raise ConfigError(f'hitl="{hitl}" requires a checkpointer to resume from')
+    require_checkpointer(hitl, checkpointer)
     if hitl == "steps" and executor is not None:
         raise ConfigError('hitl="steps" is incompatible with a custom executor')
 

@@ -18,11 +18,17 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from kitegen.core import interrupt
+from kitegen.core import ConfigError, interrupt
 from kitegen.graph import NodeFn
 
 REJECTED_KEY = "_hitl_rejected"
 REJECTION_KEY = "hitl_rejection"
+
+
+def require_checkpointer(hitl: str, checkpointer: Any) -> None:
+    """Fail loudly when HITL is on but no checkpointer was given."""
+    if hitl != "off" and checkpointer is None:
+        raise ConfigError(f'hitl="{hitl}" requires a checkpointer to resume from')
 
 
 def is_rejected(state: dict[str, Any]) -> bool:

@@ -14,7 +14,7 @@ from __future__ import annotations
 import contextlib
 
 import kitegen as kg
-from examples.stock_assistant.portfolio_tools import (  # noqa: F401 — re-exported
+from examples.stock_assistant.portfolio_tools import (  # noqa: F401 - re-exported
     get_my_position,
     list_my_positions,
     record_position,

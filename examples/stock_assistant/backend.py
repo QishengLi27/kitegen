@@ -32,7 +32,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from examples.stock_assistant.agents import llm_tracker
-from examples.stock_assistant.chat import _chat_event_stream  # noqa: F401 — compat re-export
+from examples.stock_assistant.chat import _chat_event_stream  # noqa: F401 - compat re-export
 from examples.stock_assistant.chat import router as chat_router
 
 # Market monitoring

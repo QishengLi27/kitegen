@@ -20,6 +20,7 @@ from kitegen.core import (
     BudgetExceeded,
     BudgetExceededError,
     Complete,
+    ConfigError,
     Context,
     Interrupt,
     InterruptError,
@@ -121,7 +122,7 @@ class Agent(Runnable):
             finally:
                 _current_agent.reset(token)
         # The loop always returns or raises; mypy cannot prove it
-        raise RuntimeError("unreachable: retry loop exited without result")
+        raise KitegenError("unreachable: retry loop exited without result")
 
     def _emit(self, queue: asyncio.Queue | None, event: Any) -> None:
         """Queue an event for stream consumers (no-op outside streaming)."""
@@ -144,7 +145,7 @@ class Agent(Runnable):
         """
         items = state.get(spec.over)
         if not isinstance(items, list):
-            raise ValueError(
+            raise ConfigError(
                 f"Parallel node expects a list under state key '{spec.over}', "
                 f"got {type(items).__name__}"
             )
@@ -236,7 +237,7 @@ class Agent(Runnable):
             node_fn = self._nodes.get(current)
             spec = self._parallel.get(current)
             if node_fn is None and spec is None:
-                raise ValueError(f"Node '{current}' not found")
+                raise ConfigError(f"Node '{current}' not found")
 
             node_path = f"{parent_path}/{current}" if parent_path else current
             self._emit(queue, NodeStart(node=current, path=node_path))
@@ -442,12 +443,12 @@ class Agent(Runnable):
         if self._checkpointer:
             state = await self._checkpointer.load(thread_id)
         else:
-            raise ValueError("resume() requires a checkpointer")
+            raise ConfigError("resume() requires a checkpointer")
 
         if not state:
-            raise ValueError(f"No state found for thread '{thread_id}'")
+            raise ConfigError(f"No state found for thread '{thread_id}'")
         if not state.get("_interrupted_at"):
-            raise ValueError("Graph was not interrupted. Nothing to resume.")
+            raise ConfigError("Graph was not interrupted. Nothing to resume.")
 
         # Mark that we should re-run the interrupted node
         state["_resume_from"] = state.pop("_interrupted_at")
@@ -469,14 +470,14 @@ class Agent(Runnable):
                 ...
         """
         if not self._checkpointer:
-            raise ValueError("resume_stream() requires a checkpointer")
+            raise ConfigError("resume_stream() requires a checkpointer")
 
         state = await self._checkpointer.load(thread_id)
 
         if not state:
-            raise ValueError(f"No state found for thread '{thread_id}'")
+            raise ConfigError(f"No state found for thread '{thread_id}'")
         if not state.get("_interrupted_at"):
-            raise ValueError("Graph was not interrupted. Nothing to resume.")
+            raise ConfigError("Graph was not interrupted. Nothing to resume.")
 
         state["_resume_from"] = state.pop("_interrupted_at")
         state["_resume_data"] = data

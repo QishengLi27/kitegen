@@ -17,6 +17,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from kitegen.core import KitegenError
 from kitegen.llm import Usage
 
 # ── Token Tracker ──────────────────────────────────────────────────────
@@ -140,5 +141,7 @@ class CircuitBreaker:
             raise
 
 
-class CircuitOpenError(Exception):
+class CircuitOpenError(KitegenError):
+    """A circuit breaker is open; calls are rejected until recovery."""
+
     pass

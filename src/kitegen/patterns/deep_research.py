@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from kitegen.agent import Agent
-from kitegen.core import Context
+from kitegen.core import ConfigError, Context
 from kitegen.graph import Graph
 from kitegen.llm import LLMAdapter
 from kitegen.tool import Tool
@@ -288,7 +288,7 @@ def _parse_string_list(raw: str, key: str) -> list[str]:
         items = data[key] if isinstance(data, dict) else data
         return [str(s) for s in items]
     except (json.JSONDecodeError, KeyError, TypeError) as e:
-        raise ValueError(f"Unparseable {key} payload: {raw[:200]!r}") from e
+        raise ConfigError(f"Unparseable {key} payload: {raw[:200]!r}") from e
 
 
 def _extract_sources(raw: Any) -> list[dict[str, str]]:

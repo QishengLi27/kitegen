@@ -16,7 +16,7 @@ import re
 from typing import Any
 
 from kitegen.agent import Agent
-from kitegen.core import Context
+from kitegen.core import ConfigError, Context
 from kitegen.graph import Graph
 from kitegen.llm import LLMAdapter
 from kitegen.tool import Tool
@@ -157,7 +157,7 @@ def _parse_steps(raw: str) -> list[str]:
         steps = data["steps"] if isinstance(data, dict) else data
         return [str(s) for s in steps]
     except (json.JSONDecodeError, KeyError, TypeError) as e:
-        raise ValueError(f"Planner returned unparseable steps: {raw[:200]!r}") from e
+        raise ConfigError(f"Planner returned unparseable steps: {raw[:200]!r}") from e
 
 
 def _parse_decision(raw: str) -> dict[str, Any]:
@@ -166,7 +166,7 @@ def _parse_decision(raw: str) -> dict[str, Any]:
         data = json.loads(_strip_fences(raw))
         replan = bool(data["replan"])
     except (json.JSONDecodeError, KeyError, TypeError) as e:
-        raise ValueError(f"Replanner returned unparseable decision: {raw[:200]!r}") from e
+        raise ConfigError(f"Replanner returned unparseable decision: {raw[:200]!r}") from e
     decision: dict[str, Any] = {"replan": replan, "final_answer": data.get("final_answer")}
     if replan:
         decision["plan"] = [str(s) for s in data.get("plan", [])]

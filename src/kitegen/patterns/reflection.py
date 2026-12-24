@@ -16,7 +16,7 @@ import re
 from typing import Any
 
 from kitegen.agent import Agent
-from kitegen.core import Context
+from kitegen.core import ConfigError, Context
 from kitegen.graph import Graph
 from kitegen.llm import LLMAdapter
 
@@ -127,4 +127,4 @@ def _parse_critique(raw: str) -> dict[str, Any]:
         data = json.loads(cleaned)
         return {"score": int(data["score"]), "critique": str(data["critique"])}
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
-        raise ValueError(f"Critic returned unparseable verdict: {raw[:200]!r}") from e
+        raise ConfigError(f"Critic returned unparseable verdict: {raw[:200]!r}") from e

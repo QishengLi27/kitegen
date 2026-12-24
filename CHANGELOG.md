@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- `ConfigError` (`KitegenError` + `ValueError`) and `ExecutableTypeError`
+  (`KitegenError` + `TypeError`), exported from `kitegen`. All invalid
+  argument/configuration and unparseable-LLM-output failures now raise
+  `ConfigError`; `CircuitOpenError` now derives from `KitegenError`.
+  Existing `except ValueError` handlers keep working.
+
+### Changed
+
+- Missing LLM API key now raises `ConfigError` instead of `RuntimeError`.
+
 ## [0.2.0] - 2026-12-23
 
 kitegen becomes a composable agentic patterns library: a hardened kernel

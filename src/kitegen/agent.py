@@ -21,6 +21,7 @@ from typing import Any
 from kitegen.core import (
     BudgetExceeded,
     BudgetExceededError,
+    ConfigError,
     Context,
     Runnable,
     TokenEvent,
@@ -334,7 +335,7 @@ class Agent(Runnable):
                 data = json.loads(cleaned)
                 parsed = self.output_schema(**data)
             except Exception as e:
-                raise ValueError(
+                raise ConfigError(
                     f"Failed to parse structured output as "
                     f"{getattr(self.output_schema, '__name__', self.output_schema)}: {e}\n"
                     f"Raw output: {content[:300]}"

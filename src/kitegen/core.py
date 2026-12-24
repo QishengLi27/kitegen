@@ -245,7 +245,7 @@ def as_executable(fn: Any) -> Runnable:
         return _ExecutableWrapper(fn)
     if callable(fn):
         return FunctionExecutable(fn)
-    raise TypeError(f"Cannot convert {type(fn)} to Executable")
+    raise ExecutableTypeError(f"Cannot convert {type(fn)} to Executable")
 
 
 class _ExecutableWrapper(Runnable):
@@ -390,6 +390,22 @@ class BudgetExceededError(KitegenError):
         super().__init__(f"Token budget exceeded: {used}/{limit} tokens used")
         self.used = used
         self.limit = limit
+
+
+class ConfigError(KitegenError, ValueError):
+    """Invalid configuration or arguments, or unparseable LLM output.
+
+    Also subclasses ``ValueError``, so existing ``except ValueError`` handlers
+    keep working.
+    """
+
+    pass
+
+
+class ExecutableTypeError(KitegenError, TypeError):
+    """An object cannot be converted to an ``Executable``."""
+
+    pass
 
 
 async def interrupt(payload: Any = None) -> Any:

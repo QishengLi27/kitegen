@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from kitegen._runner import Agent, _current_node_name, _current_path, _stream_queue
-from kitegen.core import Context, Custom, Runnable
+from kitegen.core import ConfigError, Context, Custom, Runnable
 
 if TYPE_CHECKING:
     from kitegen.checkpoint import Checkpointer
@@ -139,7 +139,7 @@ class Graph:
             )
         """
         if on_error not in ("fail_fast", "collect_errors"):
-            raise ValueError(f"Invalid on_error policy: {on_error!r}")
+            raise ConfigError(f"Invalid on_error policy: {on_error!r}")
         self._parallel[name] = ParallelSpec(over=over, node=node, into=into, on_error=on_error)
 
     def set_entry_point(self, name: str) -> None:
@@ -147,7 +147,7 @@ class Graph:
 
     def compile(self, checkpointer: Checkpointer | None = None) -> Agent:
         if self._entry is None:
-            raise ValueError("No entry point set. Call set_entry_point().")
+            raise ConfigError("No entry point set. Call set_entry_point().")
         return Agent(
             nodes=self._nodes,
             edges=self._edges,

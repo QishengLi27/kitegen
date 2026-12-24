@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from kitegen.core import Context, Runnable, as_executable
+from kitegen.core import ConfigError, Context, Runnable, as_executable
 from kitegen.llm import LLMAdapter, Message
 
 DEFAULT_ROUTER_PROMPT = (
@@ -79,7 +79,7 @@ def router(
         route = _parse_route(response.content or "", routes)
         if route is None:
             if default is None:
-                raise ValueError(
+                raise ConfigError(
                     f"Router could not classify the response into a known "
                     f"route: {response.content!r}"
                 )

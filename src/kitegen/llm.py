@@ -12,6 +12,8 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from kitegen.core import ConfigError
+
 # ── Pricing (per 1K tokens, USD) ──────────────────────────────────────────
 
 PRICING: dict[str, dict[str, float]] = {
@@ -292,7 +294,7 @@ class OpenAIAdapter(LLMAdapter):
         key = self._api_key or os.getenv("OPENAI_API_KEY") or os.getenv("LLM_API_KEY")
         base = self._base_url or os.getenv("OPENAI_BASE_URL") or os.getenv("LLM_API_BASE")
         if key is None:
-            raise RuntimeError(
+            raise ConfigError(
                 "No API key found. Set OPENAI_API_KEY or LLM_API_KEY environment variable."
             )
         self._client = AsyncOpenAI(

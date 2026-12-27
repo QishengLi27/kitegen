@@ -10,11 +10,14 @@
 2. **One concern per commit**: never mix renames/moves/formatting with logic changes.
 3. **Small diffs**: aim for ≤ 400 changed lines per step; split larger work into stacked steps.
 4. **Docs move with code**: same commit updates docstrings, README examples, and any spec describing changed behavior.
-5. **Definition of done** (run all before saying done):
+5. **Definition of done** (run before saying done, and before every push):
    ```bash
-   ruff check src tests && ruff format --check src tests
-   mypy src/kitegen
-   pytest
+   ./scripts/ci.sh   # exact local replica of CI: ruff, ASCII gate, mypy,
+                     # pytest (TZ=UTC), kernel coverage >= 80%
+   ```
+   A `pre-push` git hook runs it automatically; it is per-clone (`.git/hooks/` is not versioned), so re-install it in fresh clones with:
+   ```bash
+   printf '#!/usr/bin/env bash\nset -euo pipefail\nexec "$(git rev-parse --show-toplevel)/scripts/ci.sh"\n' > .git/hooks/pre-push && chmod +x .git/hooks/pre-push
    ```
 
 ## Architecture (do not violate)

@@ -1,7 +1,7 @@
 # P5 Demo Validation of HITL + Test-Environment Audit — Implementation Spec
 
 **Date:** 2026-12-29
-**Status:** Approved
+**Status:** Done (P5.3 audit outcome: no further fixes needed -- all nine monkeypatch targets verified as real use sites, remaining wall-clock calls are injection seams, elapsed timers, or record timestamps; pytest green under UTC, Asia/Shanghai, and America/New_York. P5.4 added the machine guard so the flake class cannot regrow.)
 **Implements:** post-P4 hardening; user-approved scope "A+B" (demo-proven HITL + CI-flake eradication). The 2026-12-20 design doc's rollout table ends at P4, so this spec is self-contained.
 **Validated by:** real-LLM smoke runs (Kimi via OpenAIAdapter, 2026-12-29) for P5.1–P5.2 -- all four scenarios passed: (1) approve as-is completed with cited report; (2) edited queries were displayed correctly and honored after resume; (3) round-1 rejection skipped `search_all` entirely (`findings: 0`), ending cleanly with a thin report and no crash; (4) `plan_execute(hitl="steps")` approved the plan, skipped step 1 (`"(skipped by reviewer)"`), executed an edited step 2, looped through remaining approvals, and finished with `step_coverage == 1.0` and `assert_run_clean` green. One smoke observation: interrupting per step means a 3-step plan prompts 4 times -- expected, documented in the factory docstring. Unit tests (fake adapters) cover P5.3–P5.4.
 **Gates:** `./scripts/ci.sh` green (ruff, ASCII, mypy, pytest TZ=UTC, kernel coverage >= 80%).

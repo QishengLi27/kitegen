@@ -88,6 +88,7 @@ Resuming with `{"approved": False}` ends the run cleanly: state gets `_hitl_reje
 - **Checkpointing** — `MemorySaver` / `PostgresSaver`, one row per thread; reusing a `thread_id` merges saved state under new state
 - **Resilience** — `CircuitBreaker`, `TokenTracker`, retries with exponential backoff
 - **Typed errors** — every failure derives from `KitegenError`; `ConfigError` (invalid args, unparseable LLM output) doubles as `ValueError` for easy migration
+- **Eval harness** — `kg.eval`: pure grading helpers (citation accuracy, fabricated-source detection, step coverage, run-clean assertions) for your own CI
 - **Deploy** — `to_worker(fn, interval)` runs anything on a schedule
 
 ## Why not LangGraph / CrewAI?
@@ -128,11 +129,12 @@ src/kitegen/
   tool.py        @tool decorator with schema inference
   llm.py         LLM adapters with true token streaming
   patterns/      react / router / deep_research / plan_execute / reflection
+  eval.py        kg.eval — pure grading helpers for pattern runs
   checkpoint.py  Memory / Postgres savers
   resilience.py  Circuit breaker, token/cost tracking
   deploy.py      to_worker scheduling
 examples/        deep_research (flagship), stock_assistant, ecommerce_listing
-tests/           170+ tests, no network
+tests/           210+ tests, no network
 docs/            strategy, specs, coding standards
 ```
 

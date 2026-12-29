@@ -40,6 +40,9 @@ jobs:
       - name: Mypy
         run: mypy src/kitegen
 
+      - name: Wall-clock injection check
+        run: python scripts/check_wall_clock.py
+
       - name: Tests with coverage gate
         # Gate applies to kernel modules only (see docs/coding-standards.md §6.7)
         run: |

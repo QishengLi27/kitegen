@@ -12,6 +12,9 @@ import argparse
 import asyncio
 import os
 import time
+import uuid
+from collections.abc import Callable
+from typing import Any
 
 import kitegen as kg
 from examples.deep_research.search import choose_search
@@ -49,6 +52,66 @@ def print_event(event: object, counters: dict) -> None:
         print("\n-- run complete --")
 
 
+def prompt_decision(payload: dict[str, Any], input_fn: Callable[[str], str] = input) -> dict:
+    """Ask the human to approve, edit, or reject one HITL interrupt payload.
+
+    ``input_fn`` is injectable so tests never touch stdin. Returns the
+    resume dict for ``resume()``: ``{"approved": ...}`` plus an optional
+    edited list under the payload's list key (``queries`` or ``steps``).
+    """
+    edit_key = next((k for k in ("queries", "steps") if k in payload), None)
+    print(f"\n[hitl] approval required -- kind={payload.get('kind')}")
+    for i, item in enumerate(payload.get(edit_key, []) if edit_key else [], 1):
+        print(f"  {i}. {item}")
+    while True:
+        choice = input_fn("[a]pprove / [e]dit / [r]eject > ").strip().lower()
+        if choice in ("a", "approve"):
+            return {"approved": True}
+        if choice in ("r", "reject"):
+            return {"approved": False}
+        if choice in ("e", "edit") and edit_key:
+            edited = _read_edit(edit_key, input_fn)
+            if edited:
+                return {"approved": True, edit_key: edited}
+        print("please enter a, e, or r")
+
+
+def _read_edit(edit_key: str, input_fn: Callable[[str], str]) -> list[str]:
+    """Read a ';'-separated replacement list from the reviewer."""
+    raw = input_fn(f"new {edit_key}, separated by ';' > ")
+    return [item.strip() for item in raw.split(";") if item.strip()]
+
+
+async def run_with_approval(
+    dr: Any,
+    *,
+    thread_id: str,
+    question: str,
+    budget: kg.Budget,
+    counters: dict,
+    checkpointer: kg.Checkpointer,
+    input_fn: Callable[[str], str] = input,
+) -> dict:
+    """Stream the run; on every Interrupt, prompt and resume until done.
+
+    Resumed runs stream events but no final state dict, so the completed
+    state is backfilled from the checkpoint the runner saves at the end.
+    """
+    stream = dr.stream({"input": question}, thread_id=thread_id, budget=budget)
+    while True:
+        decision, final = None, {}
+        async for event in stream:
+            if isinstance(event, dict):
+                final = event
+            elif isinstance(event, kg.Interrupt):
+                decision = prompt_decision(event.payload, input_fn)
+            else:
+                print_event(event, counters)
+        if decision is None:
+            return final or await checkpointer.load(thread_id) or {}
+        stream = dr.resume_stream(decision, thread_id=thread_id)
+
+
 def print_summary(final: dict, counters: dict, budget: kg.Budget, elapsed: float) -> None:
     print(f"\nelapsed: {elapsed:.1f}s")
     for node, count in sorted(counters.items()):
@@ -76,6 +139,12 @@ async def main() -> None:
         default="auto",
         help="search backend (default: auto -- tavily when TAVILY_API_KEY is set)",
     )
+    parser.add_argument(
+        "--hitl",
+        choices=["off", "plan"],
+        default="off",
+        help="human approval of each round's queries before searching (default off)",
+    )
     args = parser.parse_args()
 
     load_env()
@@ -83,22 +152,35 @@ async def main() -> None:
     print(f"model={os.environ.get('LLM_MODEL', 'gpt-4o')} search={search_tool.name}")
     print(f"question: {args.question!r}  budget: {args.budget} tokens")
 
+    checkpointer = kg.MemorySaver() if args.hitl != "off" else None
     dr = deep_research(
         llm=kg.OpenAIAdapter(),
         search_tool=search_tool,
         max_depth=args.max_depth,
         breadth=args.breadth,
+        hitl=args.hitl,
+        checkpointer=checkpointer,
     )
 
     budget = kg.Budget(tokens=args.budget)
     counters: dict = {}
-    final: dict = {}
     started = time.time()
-    async for event in dr.stream({"input": args.question}, budget=budget):
-        if isinstance(event, dict):
-            final = event
-        else:
-            print_event(event, counters)
+    if checkpointer is not None:
+        final = await run_with_approval(
+            dr,
+            thread_id=uuid.uuid4().hex[:12],
+            question=args.question,
+            budget=budget,
+            counters=counters,
+            checkpointer=checkpointer,
+        )
+    else:
+        final = {}
+        async for event in dr.stream({"input": args.question}, budget=budget):
+            if isinstance(event, dict):
+                final = event
+            else:
+                print_event(event, counters)
     print_summary(final, counters, budget, time.time() - started)
 
 

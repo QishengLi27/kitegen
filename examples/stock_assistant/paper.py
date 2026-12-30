@@ -55,6 +55,7 @@ class PaperConfig:
     enabled_symbols: list[str] | None = None  # None = real portfolio universe
     trading_hours_only: bool = True  # skip ticks outside trading hours
     risk_mode: str = "normal"  # conservative | normal | aggressive
+    require_approval: bool = False  # agent decisions wait for human approval
 
     def __post_init__(self):
         mode = str(self.risk_mode).lower().strip()
@@ -182,6 +183,7 @@ def load_config() -> PaperConfig:
         enabled_symbols=data.get("enabled_symbols"),
         trading_hours_only=bool(data.get("trading_hours_only", True)),
         risk_mode=mode if mode in RISK_MODES else "normal",
+        require_approval=bool(data.get("require_approval", False)),
     )
 
 
@@ -222,6 +224,7 @@ def update_config_from_dict(current: PaperConfig, data: dict) -> PaperConfig:
         enabled_symbols=data.get("enabled_symbols", current.enabled_symbols),
         trading_hours_only=bool(data.get("trading_hours_only", current.trading_hours_only)),
         risk_mode=requested_mode,
+        require_approval=bool(data.get("require_approval", current.require_approval)),
     )
 
 

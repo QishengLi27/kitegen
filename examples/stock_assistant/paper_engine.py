@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import date
+from types import SimpleNamespace
 
 import kitegen as kg
 from examples.stock_assistant.agents import RISK_MODE_INSTRUCTIONS, _get_llm
@@ -27,6 +28,12 @@ from examples.stock_assistant.paper import (
     is_symbol_tradable,
     is_trading_time,
     load_config,
+)
+from examples.stock_assistant.paper_approvals import (
+    clear_pending,
+    decision_to_dict,
+    load_pending,
+    save_pending,
 )
 from examples.stock_assistant.paper_research import _ensure_research
 from examples.stock_assistant.paper_rules import (
@@ -142,6 +149,14 @@ async def _paper_tick_locked(force: bool = False) -> dict:
         logger.warning("[paper] no quotes available, skipping tick")
         return {"status": "no_data"}
 
+    # Human-in-the-loop: while a decision set awaits approval, never ask
+    # the agent again (no LLM spend) -- sweep stops and report the wait.
+    if config.require_approval:
+        pending = load_pending()
+        if pending is not None:
+            logger.info("[paper] awaiting approval %s -- agent skipped", pending.id)
+            return _sweep_and_summarize(account, config, prices, pending.id)
+
     # 2. Research reports: cached within TTL; generate via market_researcher
     #    on miss/stale and store in the shared research cache (also used by
     #    the chat assistant -- one report serves both).
@@ -161,6 +176,12 @@ async def _paper_tick_locked(force: bool = False) -> dict:
         return {"status": "parse_error", "message": str(e)[:300]}
 
     logger.info("[paper] agent proposed %d decision(s)", len(decisions))
+
+    # Human-in-the-loop: park the proposals for a human; stops still run.
+    if config.require_approval and decisions:
+        pending = save_pending([decision_to_dict(d) for d in decisions], equity)
+        logger.info("[paper] %d decision(s) await approval: %s", len(decisions), pending.id)
+        return _sweep_and_summarize(account, config, prices, pending.id)
 
     # 4. Execute with rule enforcement, then forced stop-loss sweeps
     tctx = _TradeContext(
@@ -185,6 +206,93 @@ async def _paper_tick_locked(force: bool = False) -> dict:
     account.snapshot(prices)
     account.save()
     return _tick_summary(account, equity, executed, blocked)
+
+
+def _sweep_and_summarize(account, config, prices: dict[str, float], pending_id: str) -> dict:
+    """Run only the stop-loss sweep, persist, and summarize the wait.
+
+    Safety invariant: forced stops are agent-independent protection and
+    run in every tick -- a pending human approval never delays them.
+    """
+    equity = account.equity(prices)
+    tctx = _TradeContext(
+        account=account,
+        config=config,
+        prices=prices,
+        equity=equity,
+        today=date.today(),
+        tradable=is_symbol_tradable,
+    )
+    executed: list = []
+    blocked: list[dict] = []
+    _forced_stop_losses(tctx, executed, blocked)
+    account.snapshot(prices)
+    account.save()
+    summary = _tick_summary(account, equity, executed, blocked)
+    summary["status"] = "awaiting_approval"
+    summary["pending_id"] = pending_id
+    return summary
+
+
+async def resolve_pending(indices: list[int] | None = None) -> dict:
+    """Execute the approved subset of pending decisions at fresh prices.
+
+    ``indices`` picks decisions by position in the pending record;
+    ``None`` approves all. Unlisted decisions are treated as rejected.
+    Serialized with ticks under the same lock -- a tick and a resolve
+    must never interleave account mutations.
+    """
+    async with _tick_lock:
+        return await _resolve_pending_locked(indices)
+
+
+async def _resolve_pending_locked(indices: list[int] | None) -> dict:
+    pending = load_pending()
+    if pending is None:
+        return {"status": "no_pending"}
+    config = load_config()
+    account = PaperAccount.load()
+    chosen = _select_decisions(pending.decisions, indices)
+
+    # Fresh prices only: proposal-time quotes are stale by approval time.
+    symbols = sorted({d["symbol"] for d in chosen} | set(account.positions))
+    fetched = _fetch_all(symbols) if symbols else {}
+    prices = {s: d["price"] for s, d in fetched.items() if d}
+
+    equity = account.equity(prices)
+    tctx = _TradeContext(
+        account=account,
+        config=config,
+        prices=prices,
+        equity=equity,
+        today=date.today(),
+        tradable=is_symbol_tradable,
+    )
+    executed: list = []
+    blocked: list[dict] = []
+    for d in chosen:
+        trade, entry = _apply_decision(SimpleNamespace(**d), tctx)
+        if trade is not None:
+            executed.append(trade)
+        if entry is not None:
+            blocked.append(entry)
+    _forced_stop_losses(tctx, executed, blocked)
+
+    account.snapshot(prices)
+    account.save()
+    clear_pending()
+    summary = _tick_summary(account, equity, executed, blocked)
+    summary["status"] = "resolved"
+    summary["pending_id"] = pending.id
+    return summary
+
+
+def _select_decisions(decisions: list[dict], indices: list[int] | None) -> list[dict]:
+    """Pick the approved subset; ``None`` means all."""
+    if indices is None:
+        return decisions
+    wanted = set(indices)
+    return [d for i, d in enumerate(decisions) if i in wanted]
 
 
 def _tick_gate(config, universe: list[str], force: bool) -> dict | None:

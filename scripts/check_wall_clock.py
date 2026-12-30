@@ -18,6 +18,7 @@ import sys
 ALLOWLIST = {
     "examples/stock_assistant/paper.py",
     "examples/stock_assistant/paper_engine.py",
+    "examples/stock_assistant/paper_approvals.py",
     "examples/stock_assistant/cache.py",
     "examples/stock_assistant/monitor.py",
 }

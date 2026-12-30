@@ -92,3 +92,49 @@ async def reset_paper_account():
     account = PaperAccount.load()
     account.reset()
     return {"status": "ok"}
+
+
+# -- Human-in-the-loop approvals ----------------------------------------------
+# When config.require_approval is on, agent decisions park in a pending
+# record until a human resolves them here. Stop-loss sweeps never wait.
+
+
+@router.get("/paper/pending")
+async def get_pending_approval():
+    """The pending decision set awaiting human approval, or null."""
+    from dataclasses import asdict
+
+    from examples.stock_assistant.paper_approvals import load_pending
+
+    pending = load_pending()
+    return {"pending": asdict(pending) if pending is not None else None}
+
+
+@router.post("/paper/approve")
+async def approve_pending(request: Request):
+    """Execute approved pending decisions at fresh prices.
+
+    Body may be empty (approve all) or ``{"decisions": [index, ...]}`` to
+    approve a subset; unlisted decisions are treated as rejected.
+    """
+    from examples.stock_assistant.paper_engine import resolve_pending
+
+    body = await request.body()
+    indices = None
+    if body:
+        data = await request.json()
+        indices = data.get("decisions")
+        if indices is not None and not isinstance(indices, list):
+            return {"status": "error", "message": "decisions must be a list of indices"}
+    return await resolve_pending(indices)
+
+
+@router.post("/paper/reject")
+async def reject_pending():
+    """Discard the pending decision set without touching the account."""
+    from examples.stock_assistant.paper_approvals import clear_pending, load_pending
+
+    if load_pending() is None:
+        return {"status": "no_pending"}
+    clear_pending()
+    return {"status": "rejected"}

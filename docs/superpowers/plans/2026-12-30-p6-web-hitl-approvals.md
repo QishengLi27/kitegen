@@ -1,7 +1,7 @@
 # P6 Web-UI HITL for Paper Trading — Implementation Spec
 
 **Date:** 2026-12-30
-**Status:** Approved
+**Status:** Done
 **Implements:** user-approved direction "Web UI 接 HITL" (deferred from P5 scope). Self-contained; extends the stock_assistant example.
 **Validated by:** unit tests with the existing fake-trader fixtures (no network); manual browser smoke recorded in this spec (P6.3).
 **Gates:** `./scripts/ci.sh` green; frontend `npm run build` succeeds.
@@ -62,6 +62,14 @@ App.jsx is at 998/1000 lines, so the panel is a new component, not an append:
 ## 5. P6.3 — manual smoke
 
 Boot backend + Vite dev server, enable `require_approval` in the UI, run a forced tick with a real provider if keys allow (else fake decision injection via the config endpoint is acceptable -- record which): pending panel appears, approve subset, account reflects only approved trades, reject clears. Record outcome + screenshots path in this spec.
+
+**Outcome (2026-12-30, real Kimi provider, uvicorn :8000 + Vite :5174):** combined API + browser smoke, all expectations met.
+
+- A forced tick with `require_approval` on produced a pending record holding two real LLM decisions (sell 000725.SZ in full; hold AAPL with reasoning); nothing executed, `status: "awaiting_approval"`.
+- `POST /paper/approve` with subset `[0]` re-fetched prices and re-ran rules: the sell was blocked with "CN market closed" (rules re-applied at resolve time, by design); the record resolved and cleared.
+- `POST /paper/reject` cleared the pending record without touching the account.
+- Browser smoke caught one real bug, fixed before commit: the 15s poll in `PaperApprovals.jsx` re-seeded the checkbox selection to all-checked, clobbering the user's partial selection. The component now only seeds selections when the pending id changes. Re-verified in the browser: unchecked MSFT survived across a 16s poll boundary, and approving the remainder produced a blocked row for AAPL only, with MSFT correctly excluded.
+- The user's paper data under `data/paper/` was restored from a pre-smoke backup afterwards.
 
 ## 6. Explicitly out of scope
 

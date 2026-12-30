@@ -6,6 +6,7 @@ const PAPER = "/paper";
 // Polls /paper/pending; renders nothing when no decision set is waiting.
 export default function PaperApprovals({ onResolved }) {
   const [pending, setPending] = useState(null);
+  const [pendingId, setPendingId] = useState(null);
   const [checked, setChecked] = useState({});
   const [busy, setBusy] = useState(false);
 
@@ -14,15 +15,20 @@ export default function PaperApprovals({ onResolved }) {
       .then(r => r.json())
       .then(d => {
         setPending(d.pending);
-        // Default: everything approved, the human unchecks what they reject
-        if (d.pending) {
+        // Default: everything approved, the human unchecks what they reject.
+        // Seed ONLY for a new pending id -- reseeding on every poll would
+        // wipe a selection the user is still making.
+        if (d.pending && d.pending.id !== pendingId) {
+          setPendingId(d.pending.id);
           const all = {};
           d.pending.decisions.forEach((_, i) => { all[i] = true; });
           setChecked(all);
+        } else if (!d.pending) {
+          setPendingId(null);
         }
       })
       .catch(() => { /* backend not running yet */ });
-  }, []);
+  }, [pendingId]);
 
   useEffect(() => {
     refresh();
